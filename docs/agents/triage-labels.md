@@ -19,4 +19,6 @@
 | `ready-for-human` | `ready-for-human` | 需要人工实现                       |
 | `wontfix`         | `wontfix`         | 不予处理                           |
 
+分类标签与状态标签同时使用：新 issue 打上 `bug` 或 `enhancement`，再打上 `needs-triage` 进入待分诊队列。
+
 当技能提到某个角色时（如“打上 AFK 就绪的分诊标签”），使用本表中对应的标签字符串。

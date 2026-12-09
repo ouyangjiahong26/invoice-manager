@@ -1,6 +1,6 @@
 ## 关联 issue
 
-<!-- 写 Fixes #NN 表示解决并自动关闭，写 Related to #NN 仅关联。纯文档小修可以不挂。 -->
+<!-- 写 Fixes #NN 表示解决并自动关闭，写 Related to #NN 仅关联。进评审的 PR 至少关联一个同仓库 issue，纯文档小修除外。 -->
 
 ## 背景
 

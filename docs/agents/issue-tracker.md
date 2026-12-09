@@ -13,10 +13,11 @@
 
 ## 约定
 
-- 创建 issue：`gh issue create --title "..." --body "..." --label bug`。多行正文先写到临时文件，再用 `--body-file`。
+- 创建 issue：`gh issue create --title "..." --body-file body.md`。多行正文先写到临时文件，再用 `--body-file`。
+- 仓库提供两个 issue 表单（Bug 报告、功能请求），网页端新建 issue 时选表单，标题自动带 `[BUG]` 或 `[FEAT]` 前缀并打分类标签。命令行创建时按表单的字段顺序写正文，标题同样以 `[BUG]` 或 `[FEAT]` 开头，不换别的结构。
 - 读取 issue：`gh issue view <number> --json title,body,labels,comments`。
 - 列出 issue：`gh issue list --state open --json number,title,labels --limit 100`，按需加 `--label`。
-- 评论：`gh issue comment <number> --body "..."`。
+- 评论：`gh issue comment <number> --body-file body.md`。
 - 加标签：`gh issue edit <number> --add-label ready-for-agent`，移除用 `--remove-label`。
 - 关闭：`gh issue close <number> --comment "..."`。
 
@@ -24,27 +25,98 @@ AI 贡献标记：AI 提交的 issue 与 PR 标题以 `[AI Generated][<类型>]`
 
 ## 合并请求（PR）
 
-- 创建：`gh pr create --base main --title "..." --body "..."`。描述里写 `Fixes #<number>` 会自动关联并关闭 issue。
+- 创建：`gh pr create --base main --title "..." --body-file body.md`。正文按 `.github/PULL_REQUEST_TEMPLATE.md` 的节填写，描述里写 `Fixes #<number>` 会自动关联并关闭 issue。
 - 读状态：`gh pr view <number> --json state,mergeable,statusCheckRollup`。
-- 查看检查：`gh pr checks <number>`。
+- 等评审与检查：`bash docs/agents/pr-status.sh <编号> all`，不要用 `gh pr checks <编号> --watch`，原因见“等待评审与检查”。`gh pr checks <编号>` 只反映 PR 页面上可见的检查。
+- 评论、评审、打标签：`gh pr comment`、`gh pr review --approve|--request-changes`、`gh pr edit --add-label`。
+- 分支落后时先更新再重走评审：`gh pr update-branch <编号>`，随后 `bash docs/agents/pr-status.sh <编号> all`。更新分支是向 PR 分支推送，旧的批准会失效。
 - 合并（squash）：
 
   ```bash
-  gh pr merge <number> --squash --delete-branch \
-    --subject "feat(core): 一句话改动 (#<number>)"
+  gh pr merge <编号> --squash --delete-branch \
+    --subject "feat(core): 一句话改动 (#<编号>)" --body-file body.md
   ```
 
   必须显式给 `--subject`，否则 squash 提交标题取 PR 标题（含 `[AI Generated][...]` 前缀），与仓库历史的 `类型(范围): 描述 (#iid)` 格式不符。
 
-## 评审与 CI
+## bot 评审
 
-- 评审：由 `cislunarspace-bot` 评审，结论以 review 形式提交，`## 结论` 下给“可以合并”或“改掉”。
-- CI：`.github/workflows/ci.yml` 跑 lint、check、test 三个作业（另有 Windows 与 Linux arm64 的平台骨架 check-windows、build-linux-arm64），test 用 PostgreSQL 16。PR 推送不自动启动 CI，bot 批准后由 `review-gate` 在 PR head 上派发。
-- 合并门槛：bot 批准、派发的 CI 通过、会话全部解决，由维护者 squash 合并。
+本仓库的 PR 由 `cislunarspace-bot` 评审。bot 只读 diff 与周边代码，不运行测试、构建或脚本，测试与检查以 CI 的 lint、check、test 三个作业为准。
 
-## 合并方式
+触发条件：PR 的 `opened`、`reopened`、`ready_for_review`、`synchronize`（推送新提交）事件。草稿 PR 与 bot 自己开的 PR 不评审。评论里出现“重新评审”“复审”这类明确要求再审的词会排入一轮，作者与维护者不 @ bot 也行。只 @ bot 是提问，bot 只读回答，不触发评审。
 
-`squash`。合并后本地分支用 `git branch -D` 删除。
+bot 在评审开始时按改动类型给 PR 打 `kind/*` 标签（`kind/feature`、`kind/bug-fix`、`kind/doc`、`kind/testing`、`kind/cleanup`、`kind/dependency`）与 `area/*` 标签，仓库里要有这些标签。
+
+评审正文依次是 `## 结论`、`## 改动`、`## 意见`、`## 未做`，没有行内意见时省略 `## 意见`。判定句有三种。可合并时是 `可以合并。` 或 `可以合并，另有 N 条建议不影响合并。`。要求修改时是 `改掉下列各项后可合并。` 或 `改掉 N 条阻塞、M 条应改后可合并。`。需要维护者决定时是 `需要维护者决定是否纳入。`。
+
+行内意见以 `阻塞项：`、`应改项：`、`建议：` 开头。有前两类意见时结论一定是要求修改，bot 提交 `CHANGES_REQUESTED`。两类都没有时结论是批准或评论，bot 相应提交 `APPROVED` 或 `COMMENTED`，`COMMENTED` 不算批准。`建议` 不改变结论。GitHub 上 bot 提交评审时不解决新开的建议会话，要到下一轮评审不再报出这条意见时才由 bot 标为已解决，规则集要求会话全部解决时得当轮由人处理。
+
+上一轮的意见这一轮仍然成立时，bot 在原会话里回复，原会话已解决的会重新打开。上一轮的意见这一轮不再报出时，bot 把原会话标为已解决。
+
+以“已收到”开头的评论是排队回执，不是结论，判定以带 `## 结论` 的评审为准。同一 PR 的评审、回答、补充共用一个队列位，串行执行。评审进行中推送新提交时，当前这一轮停止，不发布旧 head 的结论，改以新 head 重新评审。
+
+评审结论跟着最后一轮 diff 走。推送后旧的批准会因规则集的 `dismiss_stale_reviews_on_push` 失效，要重新评审。
+
+bot 在评审线程里的回复是一条正文为空的 `COMMENTED` 评审，不带结论。是否批准只看算数的评审：过滤 bot 用户名与 `commit_id`，略去正文为空的 `COMMENTED`，在其余评审里取最后一条，状态为 `APPROVED` 才算批准。取法写在 `ci/bot-review.sh`，复合动作 `require-bot-approval`、`review-gate` 与 `docs/agents/pr-status.sh` 都调用它。
+
+### 等待评审与检查
+
+等待时不按时间戳判断。GitHub API 返回 UTC 时间，本地 `date` 用本地时区，两边直接比较会漏掉刚到的事件。评审按 `commit_id` 对齐 PR 当前的 `headRefOid`，检查按 `headSha` 对齐当前 head。
+
+bot 批准当前 head 后，`review-gate` 工作流在 PR head 分支上派发 `ci.yml`。派发运行的作业检查不进入 PR 的检查列表，`gh pr checks --watch` 在运行结束前只看得到派发作业，会提前返回，不能用它判断检查是否齐备。
+
+用 `docs/agents/pr-status.sh` 等待：
+
+```bash
+bash docs/agents/pr-status.sh <编号> review   # 等当前 head 的 bot 评审
+bash docs/agents/pr-status.sh <编号> checks   # 等派发的 ci.yml 与三个必需检查
+bash docs/agents/pr-status.sh <编号> all      # 先评审后检查，默认
+```
+
+退出码 0 表示齐备，1 表示阻塞或失败，124 表示超时。bot 提交 `CHANGES_REQUESTED` 时输出评审正文。脚本默认每 20 秒轮询一次，总超时 30 分钟，可用位置参数改。等待期间 head 变化时，脚本自动改等新 head，不按旧 head 报成功。
+
+## CI 与检查
+
+`.github/workflows/ci.yml` 跑 lint、check、test 三个作业，test 用 PostgreSQL 16。触发方式：`main` 与 `v*` 标签的推送直接触发；PR 推送不启动 CI，等 bot 批准后由 `review-gate` 派发，派发的每个作业都带 `require-bot-approval` 校验，确认派发的 head 与 bot 批准的 head 一致。
+
+## 合并约定
+
+合并方式：`squash`。仓库设置只允许 squash，合并后自动删除源分支，PR 分支落后时可用更新分支按钮。squash 合并后本地分支不在 base 历史中，删除用 `git branch -D`。
+
+`main` 的规则要求：至少一个拉取请求、一个批准、线性历史、所有会话解决、`lint`、`check`、`test` 三个状态检查通过、分支与 `main` 同步。PR 作者不能自我批准，AI 写的 PR 由 `cislunarspace-bot` 或另一位协作者批准。管理员不绕过规则，检查不过时先改代码。
+
+## 分支规则
+
+`main` 的规则集定义在 `.github/rulesets/main.json`，包括禁止删除与强制推送、要求线性历史、要求拉取请求、要求一个批准、要求会话解决、只允许 squash 合并、要求三个必需状态检查：`lint`、`check`、`test`。
+
+规则集文件的改动合入默认分支后再同步线上规则集。同步前先读线上规则集与文件比对，差异确认后写入，最后读回确认：
+
+```sh
+gh api repos/ouyangjiahong26/invoice-manager/rules/branches/main
+id=$(gh api repos/ouyangjiahong26/invoice-manager/rulesets --jq '.[] | select(.name=="main") | .id')
+gh api -X PUT "repos/ouyangjiahong26/invoice-manager/rulesets/$id" \
+  --input .github/rulesets/main.json
+gh api repos/ouyangjiahong26/invoice-manager/rulesets --jq '.[] | [.name,.enforcement] | @tsv'
+```
+
+规则集不存在时才用 `POST` 新建：
+
+```sh
+gh api -X POST repos/ouyangjiahong26/invoice-manager/rulesets \
+  --input .github/rulesets/main.json
+```
+
+## PR 作为分诊渠道
+
+PR 作为请求渠道：否。外部贡献先开 issue，再按 issue 的流程处理。
+
+## 编号空间
+
+GitHub 的 issue 与 PR 共用一个编号序列，`#42` 可能是其中任一。解析引用时运行 `gh api "repos/ouyangjiahong26/invoice-manager/issues/42" --jq '.pull_request != null'`，结果为 `true` 的是 PR。不要按编号猜类型。
+
+## 工作状态
+
+项目没有看板，状态只用标签表达。分诊后按 `/triage` 的角色与流转规则打状态标签，不做额外的状态字段同步。分诊角色到标签字符串的映射见 `docs/agents/triage-labels.md`。
 
 ## 历史归档
 
@@ -52,27 +124,11 @@ AI 贡献标记：AI 提交的 issue 与 PR 标题以 `[AI Generated][<类型>]`
 
 ## 当技能说“发布到 issue tracker”时
 
-创建一个 GitHub issue（见上面的创建命令）。
+创建一个 GitHub issue（见“约定”一节的创建命令）。
 
 ## 当技能说“获取相关工单”时
 
 运行 `gh issue view <number> --json title,body,labels,comments`。
-
-## 看板映射
-
-工作状态由标签承载，状态迁移就是增删标签：
-
-| 列（状态标签） | 含义 |
-| --- | --- |
-| `Inbox` | 新建未分诊 |
-| `Backlog` | 暂不处理 |
-| `Ready` | 已就绪待开发 |
-| `In progress` | 开发中 |
-| `In review` | PR 评审中 |
-| `Done` | 已完成 |
-| `No action` | 不处理（同 wontfix） |
-
-分诊标签（`needs-triage`、`needs-info`、`ready-for-agent`、`ready-for-human`、`wontfix`）与状态标签独立，映射见 `docs/agents/triage-labels.md`。
 
 ## 预览环境
 
