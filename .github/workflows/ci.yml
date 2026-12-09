@@ -5,6 +5,15 @@ on:
     branches: [main]
     tags: ["v*"]
   pull_request:
+  # 评审门禁在 bot 批准后派发本 workflow，并核对批准仍对应当前 head
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Pull request number
+        required: true
+      head_sha:
+        description: Approved head SHA
+        required: true
 
 permissions:
   contents: read
@@ -19,6 +28,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/require-bot-approval
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          pr_number: ${{ github.event.inputs.pr_number }}
+          head_sha: ${{ github.event.inputs.head_sha }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -34,6 +48,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/require-bot-approval
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          pr_number: ${{ github.event.inputs.pr_number }}
+          head_sha: ${{ github.event.inputs.head_sha }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -63,6 +82,11 @@ jobs:
       TEST_DATABASE_URL: postgres://postgres:postgres-test@localhost:5432/invoice_test
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/require-bot-approval
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          pr_number: ${{ github.event.inputs.pr_number }}
+          head_sha: ${{ github.event.inputs.head_sha }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
