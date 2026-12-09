@@ -10,7 +10,6 @@ save_state）与 "<file_id>__<安全化文件名>"。
 """
 
 import contextlib
-import fcntl
 import hashlib
 import json
 import os
@@ -21,6 +20,8 @@ import uuid
 from pathlib import Path
 
 from django.conf import settings
+
+from . import filelocks
 
 SESSION_TTL_SECONDS = 30 * 60
 MAX_SESSION_FILES = 200  # 单次选择的上限；分多次选择会追加到同一会话
@@ -103,11 +104,11 @@ def _meta_lock(session):
     锁文件单独存放，meta.json 本身用原子替换，锁住被替换的旧文件无效。
     """
     with (session / "meta.lock").open("a") as handle:
-        fcntl.flock(handle, fcntl.LOCK_EX)
+        filelocks.lock_ex(handle.fileno())
         try:
             yield
         finally:
-            fcntl.flock(handle, fcntl.LOCK_UN)
+            filelocks.unlock(handle.fileno())
 
 
 def _write_meta(session, updates, merge=False):

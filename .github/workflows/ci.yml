@@ -4,9 +4,6 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
-  # 引导阶段保留：review-gate 尚未进入默认分支时，PR 仍靠这里触发。
-  # 门禁合并后由紧随的 PR 移除本行，改由 bot 批准派发。
-  pull_request:
   # 评审门禁在 bot 批准后派发本 workflow，并核对批准仍对应当前 head
   workflow_dispatch:
     inputs:
@@ -21,11 +18,6 @@ permissions:
   contents: read
   # 门禁作业要用 token 读 PR 评审，派发的 CI 也要校验批准
   pull-requests: read
-
-# 同一分支的新推送取消上一轮未完成的检查，tag 与 main 的推送不取消
-concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   lint:
@@ -63,7 +55,8 @@ jobs:
       - run: pip install -r requirements.lock
       - run: pip install uv==0.12.17
       # 按文档命令原地重新生成，与提交的锁文件不一致时失败
-      - run: uv pip compile requirements.txt -o requirements.lock --generate-hashes --python-version 3.12
+      # 按 Windows 平台解析：tzdata 这类 Windows 条件依赖才会进锁，产出的锁是各平台可安装的超集
+      - run: uv pip compile requirements.txt -o requirements.lock --generate-hashes --python-version 3.12 --python-platform windows
       - run: git diff --exit-code -- requirements.lock
       - run: python manage.py check
       # 部署检查：已接受的 6 条警告在 settings_test 里沉默，新增警告即失败
@@ -98,3 +91,39 @@ jobs:
       - run: coverage run --source=core,config manage.py test --settings=config.settings_test --parallel 4
       - run: coverage combine
       - run: coverage report -m
+
+  # 平台构建骨架（#5）：验证 Windows 与 Linux arm64 上依赖可安装、manage.py check
+  # 可跑。生产数据库与反代不进骨架，平台实现落地时按 #1、#2 扩成真实产物。
+  check-windows:
+    name: check (windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/require-bot-approval
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          pr_number: ${{ github.event.inputs.pr_number }}
+          head_sha: ${{ github.event.inputs.head_sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.lock
+      - run: python manage.py check
+      - run: python manage.py makemigrations --check --dry-run
+
+  build-linux-arm64:
+    name: build (linux arm64)
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/require-bot-approval
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          pr_number: ${{ github.event.inputs.pr_number }}
+          head_sha: ${{ github.event.inputs.head_sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.lock
+      - run: python manage.py check
+      - run: python manage.py makemigrations --check --dry-run

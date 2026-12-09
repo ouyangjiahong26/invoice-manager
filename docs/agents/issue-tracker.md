@@ -39,7 +39,7 @@ AI 贡献标记：AI 提交的 issue 与 PR 标题以 `[AI Generated][<类型>]`
 ## 评审与 CI
 
 - 评审：由 `cislunarspace-bot` 评审，结论以 review 形式提交，`## 结论` 下给“可以合并”或“改掉”。
-- CI：`.github/workflows/ci.yml` 跑 lint、check、test 三个作业，test 用 PostgreSQL 16。评审门禁进默认分支后，PR 推送不再自动启动 CI，bot 批准后由 `review-gate` 在 PR head 上派发。门禁合并的引导阶段，`ci.yml` 暂时保留 `pull_request` 触发，由紧随其后的 PR 移除。
+- CI：`.github/workflows/ci.yml` 跑 lint、check、test 三个作业（另有 Windows 与 Linux arm64 的平台骨架 check-windows、build-linux-arm64），test 用 PostgreSQL 16。PR 推送不自动启动 CI，bot 批准后由 `review-gate` 在 PR head 上派发。
 - 合并门槛：bot 批准、派发的 CI 通过、会话全部解决，由维护者 squash 合并。
 
 ## 合并方式

@@ -22,7 +22,7 @@ uv run python manage.py cleanup_archived_attachments --days N [--execute]   # �
 
 ## 依赖升级
 
-改 `requirements.txt`（直接依赖清单）后执行 `uv pip compile requirements.txt -o requirements.lock --generate-hashes --python-version 3.12` 重新生成锁文件（项目目标 Python 为 3.12，本机解释器版本不影响锁定结果），两者一起提交。
+改 `requirements.txt`（直接依赖清单）后执行 `uv pip compile requirements.txt -o requirements.lock --generate-hashes --python-version 3.12 --python-platform windows` 重新生成锁文件（按 Windows 解析是为了让 tzdata 这类平台条件依赖进锁，锁是各平台可安装的超集）（项目目标 Python 为 3.12，本机解释器版本不影响锁定结果），两者一起提交。
 
 ## 本地冒烟实例
 
