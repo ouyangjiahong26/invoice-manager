@@ -4,7 +4,7 @@
 INVOICE_DESKTOP_PORT。与本地 Web 服务（issue #1）共用启动与数据目录约定，
 约定的完整说明见 docs/desktop-tauri.md 的“启动与数据目录约定”一节。
 
-识别服务不配置（DEEPSEEK_API_KEY 为空），批量提交页走“未配置识别服务”分支；
+识别服务不配置（DEEPSEEK_API_KEY 为空），批量提交页走“未配置识别服务”分支。
 这是桌面端对无模型密钥场景的降级方式，见方案文档。
 """
 
@@ -30,14 +30,14 @@ MEDIA_ROOT = DATA_DIR / "media"
 STATIC_ROOT = DATA_DIR / "static"
 DELETED_BATCH_SNAPSHOT_ROOT = DATA_DIR / "snapshots"
 
-# 会话签名密钥在首次启动时由 entry.py 写入数据目录并跨启动复用；文件缺失时
+# 会话签名密钥在首次启动时由 entry.py 写入数据目录并跨启动复用。文件缺失时
 # （第一次启动的当前进程）回落到代码缺省值，本次运行的会话在下次启动失效。
 _secret_key_file = DATA_DIR / "secret_key.txt"
 if _secret_key_file.is_file():
     SECRET_KEY = _secret_key_file.read_text(encoding="utf-8").strip()
 
 # 单机原型按非 DEBUG 提供：静态文件用普通存储，由 runserver --insecure 下发，
-# 不依赖 manifest；生产化的服务方案见方案文档的升级路径一节。
+# 不依赖 manifest。生产化的服务方案见方案文档的升级路径一节。
 DEBUG = False
 STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},

@@ -57,8 +57,10 @@ class Command(BaseCommand):
         port = int(options["port"])
         if port <= 0:
             port = pick_free_port()
-        self._bootstrap()
+        # 看门狗要先于首次初始化启用：初始化期间壳被杀时服务才能随 stdin
+        # 关闭退出，不会在初始化完成后变成孤儿进程
         start_stdin_watchdog()
+        self._bootstrap()
         self.stdout.write(f"desktop-serve listening on 127.0.0.1:{port}")
         call_command("runserver", "--noreload", "--insecure", f"127.0.0.1:{port}")
 

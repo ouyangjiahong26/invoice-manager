@@ -50,11 +50,12 @@ Host: 127.0.0.1
 ";
             if stream.write_all(request).is_ok() {
                 let mut buf = String::new();
-                if stream.read_to_string(&mut buf).is_ok()
-                    && buf.starts_with("HTTP/1.")
-                    && buf.contains(" 200 ")
-                {
-                    return true;
+                if stream.read_to_string(&mut buf).is_ok() {
+                    // 只看状态行，响应体内容不参与判定
+                    let status = buf.lines().next().unwrap_or_default();
+                    if status.starts_with("HTTP/1.") && status.contains(" 200 ") {
+                        return true;
+                    }
                 }
             }
         }
@@ -128,10 +129,18 @@ fn main() {
                 kill_sidecar(app.handle());
                 return Err("sidecar 健康检查超时".into());
             }
-            let window = app.get_webview_window("main").expect("主窗口缺失");
-            window.navigate(url)?;
-            window.show()?;
-            window.set_focus()?;
+            // 窗口打开失败同样要结束 sidecar，不让壳带着孤儿服务退出
+            let opened = (|| -> Result<(), Box<dyn std::error::Error>> {
+                let window = app.get_webview_window("main").ok_or("主窗口缺失")?;
+                window.navigate(url)?;
+                window.show()?;
+                window.set_focus()?;
+                Ok(())
+            })();
+            if let Err(error) = opened {
+                kill_sidecar(app.handle());
+                return Err(error);
+            }
             Ok(())
         })
         .build(tauri::generate_context!());

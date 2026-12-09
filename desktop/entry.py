@@ -1,6 +1,6 @@
 """桌面端 sidecar 入口：设置环境后交给 desktop_serve 管理命令。
 
-开发态直接 `python desktop/entry.py --port 0` 运行；PyInstaller 打包后由
+开发态直接 `python desktop/entry.py --port 0` 运行。PyInstaller 打包后由
 Tauri 桌面壳作为 sidecar 拉起，端口由壳从内核取得后经 --port 传入。数据
 目录取 INVOICE_DATA_DIR 或平台缺省值，首次启动前在目录内生成持久会话
 密钥，避免每次运行更换密钥导致已有会话失效。
@@ -41,7 +41,7 @@ def main(argv: list[str]) -> int:
     if args.port:
         os.environ["INVOICE_DESKTOP_PORT"] = str(args.port)
 
-    # PyInstaller 把 config 与 core 冻结进包内，无需仓库路径；开发态补上仓库根。
+    # PyInstaller 把 config 与 core 冻结进包内，无需仓库路径。开发态补上仓库根。
     if not getattr(sys, "frozen", False):
         sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 

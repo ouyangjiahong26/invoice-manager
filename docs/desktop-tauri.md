@@ -10,8 +10,8 @@ Linux 上完成端到端验证（见下文“原型验证结果”），Windows 
 壳用 Tauri 2，不用 Electron：
 
 - 打包体积：Tauri 产物复用系统 WebView（Linux 是 webkit2gtk，Windows 是
-  WebView2），不内置 Chromium；Electron 每个安装包要多带 100 MB 以上的浏览器。
-- 进程模型：Tauri 主进程是原生 Rust 进程，管窗口、托盘与子进程生命周期；
+  WebView2），不内置 Chromium。Electron 每个安装包要多带 100 MB 以上的浏览器。
+- 进程模型：Tauri 主进程是原生 Rust 进程，管窗口、托盘与子进程生命周期。
   业务仍在 Django，前端不重写，模板与服务端渲染原样复用。
 - 与 altgo 的发布路线一致：同一套 Rust 工具链、同样的签名与自动更新流程
   可以复用，不额外维护一套前端运行时。
@@ -35,7 +35,7 @@ Electron 的优势是 WebView 行为全平台一致（内置 Chromium），本�
 
 本节是桌面端与本地 Web 服务（issue #1）共用的约定，两边的实现都应遵守。
 
-- 数据目录由环境变量 INVOICE_DATA_DIR 指定；未设置时用平台缺省值：
+- 数据目录由环境变量 INVOICE_DATA_DIR 指定。未设置时用平台缺省值：
   Windows 是 %LOCALAPPDATA%\\invoice-manager，Linux 是
   $XDG_DATA_HOME/invoice-manager（通常 ~/.local/share/invoice-manager）。
   本地 Web 服务与桌面端共用同一目录时看到同一份数据。
@@ -49,7 +49,7 @@ Electron 的优势是 WebView 行为全平台一致（内置 Chromium），本�
   被抢占的窗口，本地单机场景可接受。
 - /healthz/ 是免登录健康检查端点，返回 200 表示服务就绪，启动方用它
   探测。
-- 服务随启动方退出：桌面端关窗口或托盘退出即停止；本地 Web 服务停止
+- 服务随启动方退出：桌面端关窗口或托盘退出即停止。本地 Web 服务停止
   进程即停止，不常驻后台。
 - 首次启动自动初始化：执行数据库迁移、收集静态文件、生成本地管理员
   账号（用户名 admin，随机密码写入凭据文件）并生成演示数据，全部完成
@@ -62,13 +62,13 @@ Electron 的优势是 WebView 行为全平台一致（内置 Chromium），本�
 ### sidecar 的启动、健康检查、端口选择与退出清理
 
 启动：壳进程先取空闲端口，再以 sidecar 方式拉起打包好的服务进程，参数
---port <port>；服务完成首次初始化后在回环地址监听。壳轮询 /healthz/
+--port <port>。服务完成首次初始化后在回环地址监听。壳轮询 /healthz/
 （HTTP/1.0 裸 TCP 请求，不引 HTTP 依赖），拿到 200 后才让主窗口可见并
 导航到 http://127.0.0.1:<port>/。健康检查上限 120 秒，覆盖首次启动的
-迁移与初始化耗时；超时则结束 sidecar 并退出壳。
+迁移与初始化耗时。超时则结束 sidecar 并退出壳。
 
 退出清理有双重保险：壳在应用退出事件（窗口关闭、托盘退出）里显式结束
-sidecar 子进程；sidecar 内部的看门狗线程监视 stdin，stdin 是管道且读到
+sidecar 子进程。sidecar 内部的看门狗线程监视 stdin，stdin 是管道且读到
 EOF（说明父进程已消失）就退出进程。因此壳无论正常退出、崩溃还是被
 SIGKILL，服务都不会残留。开发态直接在终端跑时不启用看门狗（stdin 不是
 管道），行为与普通前台进程一致。
@@ -90,7 +90,7 @@ collect_data_files 一并打进包。原型在打包产物内完整跑通了导�
 都不直接用，用 INVOICE_DATA_DIR 作为唯一入口，settings_desktop 在其下
 推导 MEDIA_ROOT、SQLite 位置与快照目录。理由：Tauri 的 app data 目录按
 应用标识符命名（~/.local/share/dev.invoicemanager.desktop 这类路径），
-换壳或换成纯本地 Web 服务部署时目录跟着变；MEDIA_ROOT 只是媒体目录，
+换壳或换成纯本地 Web 服务部署时目录跟着变。MEDIA_ROOT 只是媒体目录，
 覆盖不了库文件与快照。以数据目录为根、设置层推导各子目录，两种形态
 （桌面端与本地 Web 服务）共用同一套约定，备份就是复制一个目录。
 
@@ -98,7 +98,7 @@ collect_data_files 一并打进包。原型在打包产物内完整跑通了导�
 
 启动时自动执行。桌面用户没有命令行环境，显式执行等于要求用户开终端，
 与“装完就能用”的目标冲突。迁移失败时启动失败，SQLite 库停留在迁移前
-状态（Django 迁移按事务执行），不会写坏数据；错误信息从 sidecar 日志
+状态（Django 迁移按事务执行），不会写坏数据。错误信息从 sidecar 日志
 可查。升级场景见下一节。
 
 ### 用户没有模型密钥时如何降级
@@ -113,19 +113,19 @@ collect_data_files 一并打进包。原型在打包产物内完整跑通了导�
 
 - Linux：desktop/build-sidecar.sh 用 PyInstaller 产出单文件 sidecar，
   按目标三元组命名（sidecar-x86_64-unknown-linux-gnu）放到
-  desktop/binaries/；desktop/tauri/ 下用 tauri build 产出 deb、rpm 与
+  desktop/binaries/。desktop/tauri/ 下用 tauri build 产出 deb、rpm 与
   AppImage，sidecar 经 externalBin 进入安装包。
 - Windows：desktop/build-sidecar.ps1 同样产出 sidecar-x86_64-pc-windows-msvc.exe，
   tauri build 的 nsis 目标产出 setup.exe。
-- 两者都先覆盖 x86_64；arm64 待有真实设备收益再评估。
+- 两者都先覆盖 x86_64。arm64 待有真实设备收益再评估。
 - 构建机依赖：Linux 需要 Rust stable、Node 20+、webkit2gtk-4.1 开发库
-  与 pyinstaller；Windows 需要 Python 3.12 x64、Rust stable-msvc、
+  与 pyinstaller。Windows 需要 Python 3.12 x64、Rust stable-msvc、
   Node 20+ 与 pyinstaller，NSIS 由 tauri-bundler 首次构建时自行下载。
 
 ## 升级路径
 
 - 日常升级：覆盖安装新版本安装包。数据全部在数据目录，安装包内的程序
-  更新不影响用户数据；首次启动的初始化被 .bootstrapped 标记跳过，升级
+  更新不影响用户数据。首次启动的初始化被 .bootstrapped 标记跳过，升级
   后的首次启动只执行新增迁移。
 - 自动更新：按 altgo 的路线走 tauri-plugin-updater，发布时产出签名的
   latest.json 与更新产物，客户端内置公钥校验。需要先定发布密钥管理与
@@ -136,9 +136,9 @@ collect_data_files 一并打进包。原型在打包产物内完整跑通了导�
 
 ## 桌面端不提供的能力及原因
 
-- 多用户并发协作：本地单机单实例，runserver 按本地单人使用设计；组、
+- 多用户并发协作：本地单机单实例，runserver 按本地单人使用设计。组、
   审核与多人字段仍在（数据结构不简化），但协作场景应走服务端部署。
-- 统一登录（OIDC）：桌面端用本地口令登录，不接统一登录平台；平台账号
+- 统一登录（OIDC）：桌面端用本地口令登录，不接统一登录平台。平台账号
   体系与桌面单机无关。
 - AI 助手与反馈弹窗：依赖服务端会话与配置，桌面端默认关闭。
 - 识别与配对服务：默认未配置密钥，用户自备密钥后才可用，见降级一节。
@@ -150,7 +150,7 @@ collect_data_files 一并打进包。原型在打包产物内完整跑通了导�
 ## 风险清单
 
 - PyInstaller 单文件启动要先解压到临时目录，冷启动比常规进程慢
-  （原型实测首启约 4 秒，含初始化）；对桌面工具可接受，不可接受时改
+  （原型实测首启约 4 秒，含初始化）。对桌面工具可接受，不可接受时改
   onedir 布局并调整安装包资源映射。
 - 单文件可执行是杀毒软件误报高发形态，正式发布需要代码签名，Windows
   上尤其明显。
@@ -163,6 +163,9 @@ collect_data_files 一并打进包。原型在打包产物内完整跑通了导�
   生产化时换 gunicorn 或 waitress 并补静态文件下发方案（whitenoise）。
 - 迁移失败会阻断启动，发布前必须在干净库与升级库两条路径上各跑一遍
   迁移验证。
+- 首次启动生成的演示账号使用仓库公开的固定密码，本机其他系统账号可以
+  从回环端口登录这些账号；正式使用前应改掉演示账号密码或在管理后台
+  停用，长期方案是首次启动只建管理员不种演示数据。
 
 ## 原型验证结果
 
@@ -176,7 +179,7 @@ Linux（Ubuntu 26.04，开发机）：
 - 打包产物内验证了壳的完整启动链：壳拉起 sidecar、健康检查通过后窗口
   加载登录页（统一登录），截图与导出产物见 PR 验证评论所列证据路径。
 - 退出清理两条路径实测：点窗口关闭按钮（等价用户操作）后壳与 sidecar
-  进程全部退出；SIGTERM 壳进程后，sidecar 的 stdin 看门狗在数秒内结束
+  进程全部退出。SIGTERM 壳进程后，sidecar 的 stdin 看门狗在数秒内结束
   进程。两者都无残留。
 
 Windows（win-ci 虚拟机，Windows Server 2025 x64，实测完成）：
@@ -188,7 +191,7 @@ Windows（win-ci 虚拟机，Windows Server 2025 x64，实测完成）：
   导出：汇总表含新条目，票据包 16 个条目。
 - 点关闭按钮退出后壳与 sidecar 无残留进程。
 - 构建依赖 requirements.txt（锁文件只含 Linux 轮子），工具链为
-  Python 3.12、Rust stable-msvc 与 Node 22，出境走代理；
+  Python 3.12、Rust stable-msvc 与 Node 22，出境走代理。
   NSIS 由 tauri-bundler 首次构建时自行下载。
 
 ## Windows 实测步骤
@@ -205,9 +208,9 @@ Windows（win-ci 虚拟机，Windows Server 2025 x64，实测完成）：
 3. 激活虚拟环境后运行 desktop\\build-sidecar.ps1，确认
    desktop\\binaries\\sidecar-x86_64-pc-windows-msvc.exe 生成。
 4. desktop\\tauri 下运行 npx -y @tauri-apps/cli@^2 build --no-bundle，
-   确认 target\\release\\invoice-manager-desktop.exe 生成；运行它，
+   确认 target\\release\\invoice-manager-desktop.exe 生成。运行它，
    验证窗口出现、能登录、完成新建条目与导出。
-5. 去掉 --no-bundle 再跑一次，确认 NSIS 安装包生成；安装后从开始菜单
+5. 去掉 --no-bundle 再跑一次，确认 NSIS 安装包生成。安装后从开始菜单
    启动，重复第 4 步的验证。
 6. 托盘退出后在任务管理器确认无 sidecar 与 python 残留进程。
 7. 干净系统（或新建用户配置文件）重复第 5 步，确认 WebView2 引导与
