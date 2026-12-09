@@ -22,12 +22,16 @@ runs:
         PR: ${{ inputs.pr_number }}
         HEAD_SHA: ${{ inputs.head_sha }}
         CURRENT_SHA: ${{ github.sha }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
       run: |
         if [ "$HEAD_SHA" != "$CURRENT_SHA" ]; then
           echo "派发的 head $HEAD_SHA 与当前 head $CURRENT_SHA 不一致"
           exit 1
         fi
-        state=$(bash ci/bot-review.sh --pr "$PR" --head "$HEAD_SHA")
+        # 判定脚本取自默认分支。PR 改自己分支里的脚本，不能自我放行。
+        git fetch --depth=1 origin "$DEFAULT_BRANCH"
+        git show "FETCH_HEAD:ci/bot-review.sh" > /tmp/bot-review.sh
+        state=$(bash /tmp/bot-review.sh --pr "$PR" --head "$HEAD_SHA")
         if [ "$state" != "APPROVED" ]; then
           echo "bot 没有批准 ${HEAD_SHA}（最后一条算数的评审：${state:-无}）"
           exit 1

@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
+  # 引导阶段保留：review-gate 尚未进入默认分支时，PR 仍靠这里触发。
+  # 门禁合并后由紧随的 PR 移除本行，改由 bot 批准派发。
   pull_request:
   # 评审门禁在 bot 批准后派发本 workflow，并核对批准仍对应当前 head
   workflow_dispatch:

@@ -2111,7 +2111,7 @@
 
   // 对账结论 state 由服务端校验接口给出，这里只按 key 选文案
   var STATE_TEXTS = {
-    solo: ["缺凭证记录或对公转账凭证，不能提交", "warn"],
+    solo: ["缺支付记录或对公转账凭证，不能提交", "warn"],
     no_invoice: ["缺发票，不能提交", "warn"],
     mismatch: ["金额不一致，请核对（小额优惠/抹零差异可照常提交）", "warn"],
     ok: ["金额互证一致", "ok"]
@@ -4044,7 +4044,7 @@
     groups.forEach(function (group, i) {
       var issues = groupIssues(group);
       if (isSolo(group)) {
-        entries.push({kind: "solo", label: "组 " + (i + 1), text: "缺凭证记录或对公转账凭证，不能提交", target: "group", index: i});
+        entries.push({kind: "solo", label: "组 " + (i + 1), text: "缺支付记录或对公转账凭证，不能提交", target: "group", index: i});
         return;
       }
       if (issues.length) {
