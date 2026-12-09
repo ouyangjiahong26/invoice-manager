@@ -14,14 +14,12 @@ from itertools import groupby
 from pathlib import Path
 
 from django.conf import settings
-
-from . import filelocks
 from django.db.models import F
 from django.utils import timezone
 from openpyxl import Workbook
 from openpyxl.styles import Font
 
-from . import stamping
+from . import filelocks, stamping
 from .attachments import ADJUSTMENT_KINDS, KIND_LABELS
 from .models import Attachment, Item
 from .validation import IMAGE_SUFFIXES
