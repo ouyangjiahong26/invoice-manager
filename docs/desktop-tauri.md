@@ -179,9 +179,17 @@ Linux（Ubuntu 26.04，开发机）：
   进程全部退出；SIGTERM 壳进程后，sidecar 的 stdin 看门狗在数秒内结束
   进程。两者都无残留。
 
-Windows（win-ci 虚拟机，Windows Server 2025 x64）：
+Windows（win-ci 虚拟机，Windows Server 2025 x64，实测完成）：
 
-- 构建与运行实测结果、安装包产物见验证记录（随 PR 附证据）。
+- PyInstaller 单文件 sidecar（44.8 MB）与 Tauri 壳构建成功，NSIS 安装包
+  invoice-manager_0.1.0_x64-setup.exe（46.9 MB）实际产出。
+- 壳启动后 sidecar 9 秒内就绪，健康检查 200，WebView2 渲染登录页正常。
+- 在运行实例上完成新建已通过条目（发票 PDF 与支付 PNG 附件）与批次
+  导出：汇总表含新条目，票据包 16 个条目。
+- 点关闭按钮退出后壳与 sidecar 无残留进程。
+- 构建依赖 requirements.txt（锁文件只含 Linux 轮子），工具链为
+  Python 3.12、Rust stable-msvc 与 Node 22，出境走代理；
+  NSIS 由 tauri-bundler 首次构建时自行下载。
 
 ## Windows 实测步骤
 
