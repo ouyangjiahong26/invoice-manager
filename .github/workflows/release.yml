@@ -17,6 +17,10 @@ jobs:
     name: release
     runs-on: ubuntu-latest
     environment: release
+    # 产物清单只写这一处，核对与上传共用（#5）。当前为空，#1、#2 落地后填入
+    # 逗号分隔的多平台安装物路径。
+    env:
+      ARTIFACT_FILES: ""
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -56,7 +60,7 @@ jobs:
       # 在上一步构建。文件缺失即发布失败，清单即验收。
       - name: 核对产物清单
         env:
-          ARTIFACT_FILES: ""
+          ARTIFACT_FILES: ${{ env.ARTIFACT_FILES }}
         run: |
           if [ -z "$ARTIFACT_FILES" ]; then
             echo "发布物为源码快照，无附加产物（#1、#2 落地后在此追加）"
@@ -71,7 +75,7 @@ jobs:
       - name: 创建 Release
         env:
           GH_TOKEN: ${{ github.token }}
-          ARTIFACT_FILES: ""
+          ARTIFACT_FILES: ${{ env.ARTIFACT_FILES }}
         run: |
           # 手工发布过同标签的 Release 时保留人工撰写的正文，只校验版本
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then

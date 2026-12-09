@@ -19,11 +19,6 @@ permissions:
   # 门禁作业要用 token 读 PR 评审，派发的 CI 也要校验批准
   pull-requests: read
 
-# 同一分支的新推送取消上一轮未完成的检查，tag 与 main 的推送不取消
-concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 jobs:
   lint:
     runs-on: ubuntu-latest
