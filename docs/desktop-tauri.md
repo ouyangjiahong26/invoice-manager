@@ -191,7 +191,9 @@ Windows（win-ci 虚拟机，Windows Server 2025 x64）：
    出境走代理时给 pip、cargo、npm 配置代理环境变量。
 2. 仓库 checkout 后创建虚拟环境并安装依赖：
    python -m venv .venv
-   .venv\\Scripts\\pip install -r requirements.lock pyinstaller==6.19.0
+   .venv\\Scripts\\pip install -r requirements.txt pyinstaller==6.19.0
+   requirements.lock 按构建平台解析 wheel，本仓库的锁只含 Linux 轮子，
+   Windows 构建用 requirements.txt 的直接依赖精确版本。
 3. 激活虚拟环境后运行 desktop\\build-sidecar.ps1，确认
    desktop\\binaries\\sidecar-x86_64-pc-windows-msvc.exe 生成。
 4. desktop\\tauri 下运行 npx -y @tauri-apps/cli@^2 build --no-bundle，
