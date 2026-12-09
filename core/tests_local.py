@@ -171,7 +171,8 @@ class InstanceLockTest(TestCase):
             write_lock_port(fd, 8742)
             self.assertEqual(read_lock_port(lock_file), 8742)
             release_instance_lock(fd, lock_file)
-            self.assertFalse(lock_file.exists())
+            # 释放只清空内容不删文件，避免解锁与 unlink 之间的双实例窗口
+            self.assertTrue(lock_file.exists())
             self.assertIsNone(read_lock_port(lock_file))
 
     def test_read_lock_port_ignores_bad_content(self):
@@ -254,6 +255,8 @@ class HandleRunTest(TestCase):
                 DATA_DIR=root, MEDIA_ROOT=root / "media", STATIC_ROOT=root / "static"
             ),
             mock.patch("core.management.commands.local_serve.call_command"),
+            # 不打桩看门狗的话，测试运行器的 stdin 是已到 EOF 的管道时进程会被 os._exit(0)
+            mock.patch("core.management.commands.local_serve.start_stdin_watchdog"),
             mock.patch("core.management.commands.local_serve.webbrowser.open") as opened,
             mock.patch.object(Command, "_create_server", return_value=_StopServer()),
             mock.patch.dict(os.environ, env),
@@ -266,8 +269,9 @@ class HandleRunTest(TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             opened = self._run_handle(tmp, "")
             opened.assert_not_called()
-            # 退出后锁文件已删除
-            self.assertFalse((Path(tmp) / LOCK_FILENAME).exists())
+            # 退出后锁内容已清空，文件保留
+            self.assertTrue((Path(tmp) / LOCK_FILENAME).exists())
+            self.assertIsNone(read_lock_port(Path(tmp) / LOCK_FILENAME))
 
     def test_browser_opened_when_env_set(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -320,6 +324,7 @@ class EntryResetTest(TestCase):
                     DATA_DIR=root, MEDIA_ROOT=root / "media", STATIC_ROOT=root / "static"
                 ),
                 mock.patch("django.setup"),
+                mock.patch("django.core.management.call_command"),
                 mock.patch("core.management.commands.local_serve.reset_admin_password") as reset,
                 mock.patch("builtins.print") as out,
             ):
@@ -340,6 +345,7 @@ class EntryResetTest(TestCase):
                     DATA_DIR=root, MEDIA_ROOT=root / "media", STATIC_ROOT=root / "static"
                 ),
                 mock.patch("django.setup"),
+                mock.patch("django.core.management.call_command"),
                 mock.patch(
                     "core.management.commands.local_serve.reset_admin_password",
                     return_value="fresh-pass",

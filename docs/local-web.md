@@ -40,7 +40,7 @@ certutil -hashfile invoice-manager-1.17.2-windows-x64.exe SHA256   # Windows
 
 1. 解压 `tar -xzf invoice-manager-<版本>-linux-x64.tar.gz`，得到目录 `invoice-manager-<版本>-linux-x64/`，内含可执行文件。
 2. 运行 `./invoice-manager-<版本>-linux-x64/invoice-manager`。
-3. Linux 产物要求 glibc 2.36 及以上（Debian 12、Ubuntu 22.04 及以上的主流发行版都满足）。更老的发行版请按仓库源码自行运行。
+3. Linux 产物要求 glibc 2.36 及以上（Debian 12、Ubuntu 24.04 及以上的主流发行版都满足；Ubuntu 22.04 的 glibc 是 2.35，跑不起来）。更老的发行版请按仓库源码自行运行。
 4. 首次启动等待十几秒后浏览器自动打开登录页。没有桌面环境时，从控制台输出里读出服务地址，用浏览器手动打开 `http://127.0.0.1:<端口>/`。
 5. 管理员账号在数据目录的 `first-run-credentials.txt` 里。
 

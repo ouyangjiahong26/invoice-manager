@@ -76,11 +76,16 @@ def _print_version() -> int:
 
 
 def _reset_password(data_dir: Path) -> int:
+    """重置口令并输出结果，失败沿启动失败的同一套四行提示输出。"""
     os.environ["DJANGO_SETTINGS_MODULE"] = "config.settings_local"
     os.environ["INVOICE_DATA_DIR"] = str(data_dir)
     import django
 
     django.setup()
+    from django.core.management import call_command
+
+    # 凭据查询依赖表结构，先确保迁移到位（新数据目录还没有库）
+    call_command("migrate", interactive=False)
     from core.management.commands.local_serve import (
         acquire_instance_lock,
         read_lock_port,
@@ -132,9 +137,6 @@ def main(argv: list[str]) -> int:
         return _fail([f"启动失败：{reason}"], data_dir)
     _ensure_secret_key(data_dir)
 
-    if args.reset_admin_password:
-        return _reset_password(data_dir)
-
     port = args.port if args.port > 0 else pick_free_port()
     os.environ["DJANGO_SETTINGS_MODULE"] = "config.settings_local"
     os.environ["INVOICE_DATA_DIR"] = str(data_dir)
@@ -146,6 +148,9 @@ def main(argv: list[str]) -> int:
         import django
 
         django.setup()
+
+        if args.reset_admin_password:
+            return _reset_password(data_dir)
 
         from django.core.management import execute_from_command_line
 

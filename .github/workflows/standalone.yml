@@ -76,8 +76,14 @@ jobs:
       - run: pip install -r requirements.lock -r requirements-build.txt
       - name: 取版本号
         run: |
-          $version = python -c 'import re, pathlib; match = re.search(r"APP_VERSIONs*=s*"([^"]+)"", pathlib.Path("config/settings.py").read_text()); print(match.group(1))'
-          "VERSION=$version" >> $env:GITHUB_ENV
+          $settings = Get-Content config/settings.py -Raw
+          # PowerShell 单引号字符串不动反斜杠，\s 原样传给 .NET 正则
+          if ($settings -match 'APP_VERSION\s*=\s*"([^"]+)"') {
+            "VERSION=$($Matches[1])" >> $env:GITHUB_ENV
+          } else {
+            Write-Host "config/settings.py 里找不到 APP_VERSION"
+            exit 1
+          }
       - name: 构建
         run: ./local/build.ps1
       - name: 启动冒烟

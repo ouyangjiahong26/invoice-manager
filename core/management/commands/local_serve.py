@@ -123,12 +123,17 @@ def read_lock_port(lock_file: Path) -> int | None:
 
 
 def release_instance_lock(fd: int, lock_file: Path) -> None:
-    """释放单实例锁并删除锁文件。进程崩溃时靠内核释放锁，残留文件下次覆盖。"""
+    """释放单实例锁并清空锁文件内容。
+
+    不删除文件：先解锁再 unlink 会让下一个进程锁住已脱离目录的 inode，
+    与新建的锁文件并存出极窄的双实例窗口。残留文件不阻塞下次启动，
+    清空端口内容即可。
+    """
     with contextlib.suppress(OSError):
         unlock(fd)
     os.close(fd)
     with contextlib.suppress(OSError):
-        lock_file.unlink()
+        os.ftruncate(os.open(lock_file, os.O_WRONLY), 0)
 
 
 def reset_admin_password(port: int) -> str:

@@ -14,7 +14,7 @@ issue #1 要求 Windows 与 Linux 用户不装 Python 就能起本地 Web 服务
 - 首次启动保留创建管理员加演示数据的原型行为。演示账号口令是公开的 `demo-pass-2026`，在凭据文件、启动输出与用户文档三处提示停用或改密。收到真实用户反馈前不收紧。
 - 单实例锁：同一数据目录只允许一个服务进程，锁用 `core/filelocks` 的尝试性加锁，锁文件记录端口供“已在运行”提示使用。进程崩溃靠内核释放锁，残留文件不阻塞下次启动。
 - 启动失败统一抛 `StartupError`，入口格式化输出原因、数据目录与日志路径，双击运行时等待回车。日志用 RotatingFileHandler 写进数据目录 `logs/local-server.log`。
-- Linux 产物在 `python:3.12-slim-bookworm` 容器内构建，glibc 下限 2.36，支持 Debian 12 与 Ubuntu 22.04 及以上。Windows 产物在 GitHub 托管 Windows 构建机上产出。
+- Linux 产物在 `python:3.12-slim-bookworm` 容器内构建，glibc 下限 2.36，支持 Debian 12 与 Ubuntu 24.04 及以上（Ubuntu 22.04 的 glibc 2.35 不满足）。Windows 产物在 GitHub 托管 Windows 构建机上产出。
 - 不提供 Docker：Docker Desktop 对目标用户仍是虚拟化与数 GB 依赖的门槛，单文件可执行覆盖同一需求。
 - 管理员忘记口令用 `--reset-admin-password` 重置，不要求用户装 Python。
 
