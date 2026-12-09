@@ -1,0 +1,316 @@
+{% load static %}<!DOCTYPE html>
+<html lang="zh-hans" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>{% block title %}{{ brand.name }}{% endblock %}</title>
+  {% if brand.favicon %}<link rel="icon" href="{% static brand.favicon %}" type="image/x-icon">{% endif %}
+  <script>
+    // 先于首屏绘制决定主题，避免亮暗切换时闪白
+    (function () {
+      try {
+        var stored = localStorage.getItem("theme");
+        var dark = stored ? stored === "dark"
+          : window.matchMedia("(prefers-color-scheme: dark)").matches;
+        document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+      } catch (e) {}
+    })();
+  </script>
+  <style>
+{% include "core/_design.css" %}
+{% if user.is_authenticated and assistant_available %}{% include "core/_assistant.css" %}{% endif %}
+{% block extra_css %}{% endblock %}
+  </style>
+</head>
+<body data-assistant-page="{% block assistant_page %}board{% endblock %}">
+{% with current_nav=request.resolver_match.url_name %}
+{% block appbar %}
+<header class="app-bar">
+  <div class="app-bar-inner">
+    <a class="brand" href="{% url 'board' %}">
+      {% if brand.logo %}
+      <span class="brand-mark">
+        <img class="brand-logo-light" src="{% static brand.logo %}" alt="{{ brand.logo_alt }}" width="32" height="32">
+        <img class="brand-logo-dark" src="{% static brand.logo_dark %}" alt="{{ brand.logo_alt }}" width="32" height="32">
+      </span>
+      {% endif %}
+      <span class="brand-text">
+        <span class="brand-name">{{ brand.name }}</span>
+      </span>
+    </a>
+    {% if app_version %}
+      {% if user.is_authenticated %}
+        <a class="brand-version" href="{% url 'changelog' %}" title="查看全部版本更新">v{{ app_version }}</a>
+      {% else %}
+        <span class="brand-version" title="invoice-manager 版本">v{{ app_version }}</span>
+      {% endif %}
+    {% endif %}
+    {% if user.is_authenticated %}
+      <nav class="app-nav" aria-label="主导航">
+        <a href="{% url 'board' %}"{% if current_nav == 'board' %} aria-current="page"{% endif %}>报销表格</a>
+        <a href="{% url 'batch_create' %}{% if current_batch %}?group={{ current_batch.group_id }}{% endif %}"{% if current_nav == 'batch_create' %} aria-current="page"{% endif %}>批量提交</a>
+        {% if user.is_staff %}
+          <a href="/admin/"{% if '/admin/' in request.path %} aria-current="page"{% endif %}>后台</a>
+        {% endif %}
+      </nav>
+    {% endif %}
+    <div class="app-actions">
+      <button type="button" class="icon-btn theme-toggle" id="theme-toggle"
+              aria-label="切换深色模式" title="切换深色模式">
+        <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="4"/>
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
+        </svg>
+        <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+        </svg>
+      </button>
+      {% if user.is_authenticated %}
+        <span class="user-chip" title="{{ user.get_full_name|default:user.username }}">
+          <span class="avatar" aria-hidden="true">{{ user.get_full_name|default:user.username|slice:":1" }}</span>
+          <span class="user-name">{{ user.get_full_name|default:user.username }}</span>
+        </span>
+        {% if account_url %}
+          <a class="btn small" href="{{ account_url }}" target="_blank" rel="noopener">账户</a>
+        {% endif %}
+        <form method="post" action="{% url 'logout' %}" id="logout-form">
+          {% csrf_token %}
+          <button class="secondary small" type="submit">退出</button>
+        </form>
+      {% else %}
+        <a class="btn small" href="{% url 'login' %}">登录</a>
+      {% endif %}
+    </div>
+  </div>
+</header>
+{% endblock %}
+{% block overlays %}{% endblock %}
+<div id="confirm-modal" role="dialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-message" data-backdrop-keep hidden>
+  <div class="confirm-shell">
+    <h3 id="confirm-title">确认操作</h3>
+    <p class="confirm-message" id="confirm-message"></p>
+    <div class="review-actions">
+      <button type="button" class="secondary" id="confirm-cancel">取消</button>
+      <button type="button" id="confirm-ok">确定</button>
+    </div>
+  </div>
+</div>
+{% include "core/_feedback.html" %}
+<main class="app-main">
+  {% if messages %}
+    <ul class="messages">
+      {% for message in messages %}
+        <li class="{{ message.tags }}">{{ message }}</li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+  {% block content %}{% endblock %}
+</main>
+{% if user.is_authenticated and assistant_available %}
+  {% include "core/_assistant.html" %}
+{% endif %}
+{% if user.is_authenticated %}
+<nav class="dock" aria-label="快捷导航">
+  <a href="{% url 'board' %}"{% if current_nav == 'board' %} aria-current="page"{% endif %}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18"/><path d="M9 10v10"/>
+    </svg>
+    <span>表格</span>
+  </a>
+  <a href="{% url 'batch_create' %}{% if current_batch %}?group={{ current_batch.group_id }}{% endif %}"{% if current_nav == 'batch_create' %} aria-current="page"{% endif %}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 9 5-5 5 5"/><path d="M12 4v12"/>
+    </svg>
+    <span>批量</span>
+  </a>
+  {% if user.is_staff %}
+    <a href="/admin/"{% if '/admin/' in request.path %} aria-current="page"{% endif %}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>
+      </svg>
+      <span>后台</span>
+    </a>
+  {% endif %}
+</nav>
+{% endif %}
+{% endwith %}
+<div id="zoom-overlay" role="dialog" aria-modal="true" aria-label="附件预览" data-backdrop-keep hidden>
+  <button type="button" id="zoom-close">关闭</button>
+  <a id="zoom-new-tab" href="#" target="_blank" rel="noopener" hidden>新窗口打开</a>
+  <div id="zoom-body"></div>
+</div>
+<script>
+(function () {
+  "use strict";
+
+  /* ---------- 主题切换：跟随系统，手动选择后记住 ---------- */
+  var toggle = document.getElementById("theme-toggle");
+  if (toggle) toggle.addEventListener("click", function () {
+    var next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", next);
+    try { localStorage.setItem("theme", next); } catch (e) {}
+    toggle.setAttribute("aria-label", next === "dark" ? "切换浅色模式" : "切换深色模式");
+    toggle.setAttribute("title", next === "dark" ? "切换浅色模式" : "切换深色模式");
+  });
+
+  /* ---------- 全屏预览浮层，侧边栏附件与批量页票据共用 ---------- */
+  var overlay = document.getElementById("zoom-overlay");
+  var body = document.getElementById("zoom-body");
+  var closeButton = document.getElementById("zoom-close");
+  var newTabLink = document.getElementById("zoom-new-tab");
+  var zoomOpener = null;
+  function close() {
+    overlay.hidden = true;
+    body.innerHTML = "";  // 关闭即卸载 iframe，停掉渲染
+    // 焦点回到触发预览的元素，浮层打开期间侧边栏的 Tab 循环也不会接管
+    if (zoomOpener && zoomOpener.isConnected) zoomOpener.focus({preventScroll: true});
+    zoomOpener = null;
+  }
+  closeButton.addEventListener("click", close);
+  overlay.addEventListener("click", function (e) { if (e.target === overlay) close(); });
+  // 浮层打开期间 Tab 留在层内，不落回被遮住的侧边栏与页面
+  overlay.addEventListener("keydown", function (e) {
+    if (e.key !== "Tab") return;
+    var nodes = overlay.querySelectorAll('a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])');
+    var items = Array.prototype.filter.call(nodes, function (el) { return el.getClientRects().length > 0; });
+    if (!items.length) {
+      e.preventDefault();
+      return;
+    }
+    var first = items[0];
+    var last = items[items.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && !overlay.hidden) close();
+  });
+  window.zoomPreview = {
+    open: function (fill, options) {
+      if (overlay.hidden) zoomOpener = document.activeElement;
+      var sourceUrl = options && options.sourceUrl;
+      // PDF 内嵌在 iframe 里，键盘进入后按键被阅读器吃掉，改给一个在新窗口打开的入口
+      if (sourceUrl) {
+        newTabLink.href = sourceUrl;
+        newTabLink.hidden = false;
+      } else {
+        newTabLink.removeAttribute("href");
+        newTabLink.hidden = true;
+      }
+      body.innerHTML = "";
+      fill(body);
+      overlay.hidden = false;
+      closeButton.focus({preventScroll: true});
+    },
+    close: close
+  };
+
+  /* ---------- 共用确认框：替代浏览器原生确认，不可恢复操作与提交前确认共用 ---------- */
+  var confirmModal = document.getElementById("confirm-modal");
+  var confirmTitle = document.getElementById("confirm-title");
+  var confirmMessage = document.getElementById("confirm-message");
+  var confirmOk = document.getElementById("confirm-ok");
+  var confirmCancel = document.getElementById("confirm-cancel");
+  var confirmResolve = null;
+  var confirmOpener = null;
+
+  // 弹窗期间封死背景交互：背景节点 inert 后不可点击，也不会进入 Tab 序列。
+  // 调用成对出现（true 入栈，false 出栈），浮层叠加时按栈重算保留列表，
+  // 关掉上层的确认框不会把下层面板的背景封禁一起解掉
+  var inertStack = [];
+  function applyBackdropInert() {
+    if (!inertStack.length) {  // 没有打开的浮层：整体解封
+      Array.prototype.forEach.call(document.body.children, function (child) {
+        child.removeAttribute("inert");
+      });
+      return;
+    }
+    var keepNodes = [];
+    inertStack.forEach(function (nodes) {
+      nodes.forEach(function (node) { if (keepNodes.indexOf(node) === -1) keepNodes.push(node); });
+    });
+    Array.prototype.forEach.call(document.body.children, function (child) {
+      if (child.tagName === "SCRIPT" || child.tagName === "STYLE") return;
+      // 共用浮层与提示条标记后不随背景封死：放大浮层要能从侧边栏里打开，提示条要保持可播报
+      if (child.hasAttribute("data-backdrop-keep")) return;
+      if (keepNodes.indexOf(child) >= 0) child.removeAttribute("inert");
+      else child.setAttribute("inert", "");
+    });
+  }
+  function setBackdropInert(inert, keep) {
+    if (inert) inertStack.push(keep || []);
+    else if (inertStack.length) inertStack.pop();
+    applyBackdropInert();
+  }
+  window.setBackdropInert = setBackdropInert;
+
+  function settleConfirm(result) {
+    if (!confirmResolve) return;
+    var resolve = confirmResolve;
+    confirmResolve = null;
+    confirmModal.hidden = true;
+    setBackdropInert(false);
+    if (confirmOpener && confirmOpener.focus) confirmOpener.focus({preventScroll: true});
+    confirmOpener = null;
+    resolve(result);
+  }
+
+  window.confirmDialog = function (options) {
+    var opts = options || {};
+    if (!confirmModal) return Promise.resolve(false);
+    if (confirmResolve) settleConfirm(false);  // 同时只留一个确认框，旧的按取消处理
+    confirmTitle.textContent = opts.title || "确认操作";
+    confirmMessage.textContent = opts.message || "";
+    confirmOk.textContent = opts.confirmLabel || "确定";
+    confirmOk.classList.toggle("danger", opts.danger === true);
+    confirmOpener = document.activeElement;
+    confirmModal.hidden = false;
+    setBackdropInert(true, [confirmModal]);
+    // 默认焦点在取消上，回车不会误触发不可恢复操作
+    confirmCancel.focus();
+    return new Promise(function (resolve) { confirmResolve = resolve; });
+  };
+
+  confirmCancel.addEventListener("click", function () { settleConfirm(false); });
+  confirmOk.addEventListener("click", function () { settleConfirm(true); });
+  confirmModal.addEventListener("click", function (e) {
+    if (e.target === confirmModal) settleConfirm(false);
+  });
+  confirmModal.addEventListener("keydown", function (event) {
+    if (event.key !== "Tab") return;
+    var focusable = confirmModal.querySelectorAll("button:not([disabled])");
+    if (!focusable.length) return;
+    var first = focusable[0];
+    var last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  });
+  document.addEventListener("keydown", function (event) {
+    if (event.key !== "Escape" || !confirmResolve) return;
+    // 捕获阶段截住 Esc，背景面板等别处注册的 Esc 处理不再跟着触发
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    settleConfirm(false);
+  }, true);
+
+  /* ---------- 退出登录时清除助手本地历史 ---------- */
+  var logoutForm = document.getElementById("logout-form");
+  if (logoutForm) logoutForm.addEventListener("submit", function () {
+    try { localStorage.removeItem("invoice-assistant:{{ user.pk }}"); } catch (e) {}
+  });
+})();
+</script>
+{% block extra_js %}{% endblock %}
+</body>
+</html>

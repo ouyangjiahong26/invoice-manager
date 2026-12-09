@@ -1,0 +1,63 @@
+# 标签发布：校验 tag 与 settings.APP_VERSION、CHANGELOG 一致，再用 CHANGELOG 的版本段
+# 创建 GitHub Release。应用本身不产出二进制，发布物是源码快照与附带的宣传片 Release。
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 校验版本与 CHANGELOG 一致
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          python - <<'PY'
+          import os, pathlib, re, sys
+
+          tag = os.environ["TAG"].lstrip("v")
+          settings_text = pathlib.Path("config/settings.py").read_text(encoding="utf-8")
+          match = re.search(r'APP_VERSION\s*=\s*"([^"]+)"', settings_text)
+          if not match or match.group(1) != tag:
+              sys.exit(f"tag 是 v{tag}，settings.APP_VERSION 是 {match.group(1) if match else '缺失'}")
+          changelog = pathlib.Path("CHANGELOG.md").read_text(encoding="utf-8")
+          if f"## [{tag}]" not in changelog:
+              sys.exit(f"CHANGELOG.md 缺少 {tag} 的版本段")
+          PY
+      - name: 提取版本段作为发布说明
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          awk -v ver="$version" '
+            index($0, "## [" ver "]") == 1 {flag=1; next}
+            /^## \[/ && flag {exit}
+            flag {print}
+          ' CHANGELOG.md > /tmp/notes.md
+          if [ ! -s /tmp/notes.md ]; then
+            echo "提取到的发布说明为空" >&2
+            exit 1
+          fi
+      - name: 创建 Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # 手工发布过同标签的 Release 时保留人工撰写的正文，只校验版本
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "Release $GITHUB_REF_NAME 已存在，跳过创建"
+            exit 0
+          fi
+          gh release create "$GITHUB_REF_NAME" \
+            --title "$GITHUB_REF_NAME" \
+            --notes-file /tmp/notes.md \
+            --verify-tag

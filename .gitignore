@@ -1,0 +1,21 @@
+.venv/
+.env
+db.sqlite3
+media/
+media-dev/
+# 宣传片成片不进仓库，走 Release 附件
+/docs/media/
+snapshots/
+staticfiles/
+__pycache__/
+*.pyc
+*.log
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.zcode/
+
+# 视频工程
+video/node_modules/
+video/out/

@@ -1,0 +1,22 @@
+{
+  "fps": 30,
+  "width": 1920,
+  "height": 1080,
+  "shots": [
+    { "id": "open-mask", "durationInFrames": 90 },
+    { "id": "board-tour", "durationInFrames": 110 },
+    { "id": "upload-deal", "durationInFrames": 110 },
+    { "id": "recognize", "durationInFrames": 120 },
+    { "id": "converge", "durationInFrames": 120 },
+    { "id": "groups-embed", "durationInFrames": 130 },
+    { "id": "agent-log", "durationInFrames": 120 },
+    { "id": "submit-confirm", "durationInFrames": 120 },
+    { "id": "filter", "durationInFrames": 130 },
+    { "id": "review", "durationInFrames": 120 },
+    { "id": "settle", "durationInFrames": 120 },
+    { "id": "export", "durationInFrames": 130 },
+    { "id": "stamp", "durationInFrames": 120 },
+    { "id": "tagline", "durationInFrames": 130 },
+    { "id": "outro", "durationInFrames": 130 }
+  ]
+}

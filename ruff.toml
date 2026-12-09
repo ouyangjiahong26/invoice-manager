@@ -1,0 +1,14 @@
+target-version = "py312"
+line-length = 100
+
+[lint]
+select = ["E9", "F", "B", "S", "UP", "SIM", "C90"]
+
+[lint.per-file-ignores]
+# 测试用例批量创建账号，固定口令是测试数据，不是凭据
+"core/tests.py" = ["S106"]
+"core/tests_oidc.py" = ["S106"]
+
+[format]
+# 迁移文件由 makemigrations 生成，不手改，格式化只会带来无意义 diff
+exclude = ["core/migrations/*"]

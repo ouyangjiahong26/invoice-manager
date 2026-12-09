@@ -1,0 +1,329 @@
+<div id="assistant" class="assistant"
+     data-user-id="{{ user.pk }}"
+     data-staff="{% if user.is_staff %}1{% else %}0{% endif %}">
+  <button type="button" id="assistant-toggle" class="assistant-toggle"
+          aria-label="打开 AI 助手" aria-expanded="false" aria-controls="assistant-panel">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+    </svg>
+    <span>AI 助手</span>
+  </button>
+
+  <section id="assistant-panel" class="assistant-panel" role="dialog" aria-label="AI 助手" hidden>
+    <header class="assistant-head">
+      <div class="assistant-title">
+        <span class="assistant-title-text">AI 助手</span>
+        <span class="assistant-sub">报销规则与系统用法</span>
+      </div>
+      <div class="assistant-head-actions">
+        <button type="button" id="assistant-new" class="secondary small">新对话</button>
+        <button type="button" id="assistant-close" class="secondary small">关闭</button>
+      </div>
+    </header>
+
+    <div id="assistant-messages" class="assistant-messages">
+      <div id="assistant-welcome" class="assistant-welcome">
+        <p>你好，我可以解释报销流程、批次、附件、审核与结算规则，也可以说明页面怎么操作。</p>
+        <div class="assistant-suggestions">
+          <button type="button" class="secondary small" data-question="第一次报销该从哪里开始？">第一次报销该从哪里开始？</button>
+          <button type="button" class="secondary small" data-question="实付款和发票金额为什么不一样？">实付款和发票金额为什么不一样？</button>
+          <button type="button" class="secondary small" data-question="审核退回和财务退回有什么区别？">审核退回和财务退回有什么区别？</button>
+          <button type="button" class="secondary small" data-question="批量提交时配对不上怎么办？">批量提交时配对不上怎么办？</button>
+          {% if user.is_staff %}
+          <button type="button" class="secondary small" data-question="管理员怎么审核、结算和导出？">管理员怎么审核、结算和导出？</button>
+          {% endif %}
+        </div>
+      </div>
+      <div id="assistant-list" class="assistant-list"></div>
+    </div>
+    <div id="assistant-status" class="assistant-sr-only" aria-live="polite"></div>
+
+    <div id="assistant-error" class="assistant-error" role="alert" hidden>
+      <span id="assistant-error-text"></span>
+      <a id="assistant-login" class="assistant-login" href="{% url 'oidc_start' %}" hidden>重新登录</a>
+      <button type="button" id="assistant-retry" class="secondary small" hidden>重试</button>
+    </div>
+
+    <form id="assistant-form" class="assistant-form">
+      <textarea id="assistant-input" rows="2" maxlength="2000"
+                aria-label="输入问题" placeholder="问报销流程或系统用法…" required></textarea>
+      <div class="assistant-form-actions">
+        <button type="submit" id="assistant-send">发送</button>
+      </div>
+    </form>
+    <p class="assistant-note">回答由 AI 生成，仅供操作参考。请勿输入票据号码等敏感信息。</p>
+  </section>
+</div>
+<form id="assistant-csrf" hidden>{% csrf_token %}</form>
+
+<script>
+(function () {
+  "use strict";
+  var ROOT = document.getElementById("assistant");
+  if (!ROOT) return;
+  var PANEL = document.getElementById("assistant-panel");
+  var TOGGLE = document.getElementById("assistant-toggle");
+  var CLOSE = document.getElementById("assistant-close");
+  var NEW = document.getElementById("assistant-new");
+  var MESSAGES = document.getElementById("assistant-messages");
+  var LIST = document.getElementById("assistant-list");
+  var STATUS = document.getElementById("assistant-status");
+  var WELCOME = document.getElementById("assistant-welcome");
+  var ERROR_BOX = document.getElementById("assistant-error");
+  var ERROR_TEXT = document.getElementById("assistant-error-text");
+  var LOGIN = document.getElementById("assistant-login");
+  var RETRY = document.getElementById("assistant-retry");
+  var FORM = document.getElementById("assistant-form");
+  var INPUT = document.getElementById("assistant-input");
+  var SEND = document.getElementById("assistant-send");
+  var CSRF = document.querySelector("#assistant-csrf [name=csrfmiddlewaretoken]").value;
+  var LOGIN_URL = LOGIN.getAttribute("href");
+  var STORAGE_KEY = "invoice-assistant:" + ROOT.dataset.userId;
+  var STAFF = ROOT.dataset.staff === "1";
+  var ALLOWED = {"/": true, "/items/batch/": true};
+  if (STAFF) ALLOWED["/admin/"] = true;
+  var LINK_RE = /\[([^\]]+)\]\(([^)]+)\)/g;
+  var MAX_SENT_MESSAGES = 20;
+  var MAX_SENT_CHARS = 18_000;
+  var sending = false;
+  var messages = [];
+
+  function loadHistory() {
+    try {
+      var stored = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+      if (!Array.isArray(stored)) return [];
+      return stored.filter(function (message) {
+        return message && (message.role === "user" || message.role === "assistant")
+          && typeof message.content === "string" && message.content.trim();
+      }).slice(-MAX_SENT_MESSAGES);
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function saveHistory() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(messages));
+    } catch (e) {}
+  }
+
+  function clearHistory() {
+    try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+  }
+
+  function appendText(box, text) {
+    var last = 0;
+    var match;
+    LINK_RE.lastIndex = 0;
+    while ((match = LINK_RE.exec(text))) {
+      if (match.index > last) {
+        box.appendChild(document.createTextNode(text.slice(last, match.index)));
+      }
+      if (Object.prototype.hasOwnProperty.call(ALLOWED, match[2])) {
+        var link = document.createElement("a");
+        link.href = match[2];
+        link.textContent = match[1];
+        box.appendChild(link);
+      } else {
+        box.appendChild(document.createTextNode(match[0]));
+      }
+      last = LINK_RE.lastIndex;
+    }
+    if (last < text.length) {
+      box.appendChild(document.createTextNode(text.slice(last)));
+    }
+  }
+
+  function render() {
+    LIST.innerHTML = "";
+    WELCOME.hidden = messages.length > 0;
+    messages.forEach(function (message) {
+      var bubble = document.createElement("div");
+      bubble.className = "assistant-message " + message.role;
+      if (message.role === "assistant") {
+        appendText(bubble, message.content);
+      } else {
+        bubble.textContent = message.content;
+      }
+      LIST.appendChild(bubble);
+    });
+    MESSAGES.scrollTop = MESSAGES.scrollHeight;
+  }
+
+  function setSending(value) {
+    sending = value;
+    SEND.disabled = value;
+    INPUT.disabled = value;
+    NEW.disabled = value;
+    SEND.textContent = value ? "思考中…" : "发送";
+    if (value) STATUS.textContent = "正在等待助手回复";
+  }
+
+  function appError(message) {
+    var error = new Error(message);
+    error.userMessage = true;
+    return error;
+  }
+
+  function hideError() {
+    ERROR_BOX.hidden = true;
+    ERROR_TEXT.textContent = "";
+    LOGIN.hidden = true;
+    RETRY.hidden = true;
+  }
+
+  function showError(message, canRetry, needsLogin) {
+    ERROR_TEXT.textContent = message || "请求失败，请稍后重试";
+    ERROR_BOX.hidden = false;
+    LOGIN.hidden = !needsLogin;
+    if (needsLogin) {
+      LOGIN.href = LOGIN_URL + "?next="
+        + encodeURIComponent(window.location.pathname + window.location.search);
+    }
+    RETRY.hidden = !canRetry;
+  }
+
+  function currentPage() {
+    return document.body.dataset.assistantPage || "board";
+  }
+
+  function recentMessages() {
+    var result = [];
+    var total = 0;
+    for (var index = messages.length - 1; index >= 0; index--) {
+      var content = messages[index].content || "";
+      if (result.length >= MAX_SENT_MESSAGES || total + content.length > MAX_SENT_CHARS) break;
+      result.unshift(messages[index]);
+      total += content.length;
+    }
+    return result;
+  }
+
+  function requestReply() {
+    if (sending) return;
+    hideError();
+    setSending(true);
+    fetch("/assistant/chat/", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {"Content-Type": "application/json", "X-CSRFToken": CSRF},
+      body: JSON.stringify({messages: recentMessages(), page: currentPage()}),
+    })
+      .then(function (response) {
+        return response.json().catch(function () { return {}; }).then(function (data) {
+          if (response.status === 401) {
+            var authError = appError(data.error || "登录状态已失效，请重新登录");
+            authError.loginRequired = true;
+            throw authError;
+          }
+          if (!response.ok) throw appError(data.error || "请求失败，请稍后重试");
+          return data;
+        });
+      })
+      .then(function (data) {
+        if (typeof data.reply !== "string" || !data.reply.trim()) {
+          throw appError("服务返回异常，请稍后重试");
+        }
+        messages.push({role: "assistant", content: data.reply});
+        saveHistory();
+        render();
+        STATUS.textContent = "助手已回复";
+      })
+      .catch(function (err) {
+        if (err && err.loginRequired) {
+          showError(err.message, false, true);
+        } else {
+          showError(
+            err && err.userMessage ? err.message : "网络请求失败，请稍后重试", true, false
+          );
+        }
+        STATUS.textContent = "助手回复失败";
+      })
+      .finally(function () {
+        setSending(false);
+        INPUT.focus();
+      });
+  }
+
+  function sendQuestion(text) {
+    var question = (text || "").trim();
+    if (!question || sending) return;
+    messages.push({role: "user", content: question});
+    INPUT.value = "";
+    saveHistory();
+    render();
+    requestReply();
+  }
+
+  FORM.addEventListener("submit", function (event) {
+    event.preventDefault();
+    sendQuestion(INPUT.value);
+  });
+  INPUT.addEventListener("keydown", function (event) {
+    if (event.key === "Enter" && !event.shiftKey
+        && !event.isComposing && event.keyCode !== 229) {
+      event.preventDefault();
+      sendQuestion(INPUT.value);
+    }
+  });
+  RETRY.addEventListener("click", requestReply);
+  NEW.addEventListener("click", function () {
+    messages = [];
+    clearHistory();
+    hideError();
+    STATUS.textContent = "";
+    render();
+    INPUT.value = "";
+    INPUT.focus();
+  });
+
+  document.querySelectorAll("[data-question]").forEach(function (button) {
+    button.addEventListener("click", function () {
+      sendQuestion(button.dataset.question);
+    });
+  });
+
+  function openPanel() {
+    PANEL.hidden = false;
+    TOGGLE.setAttribute("aria-expanded", "true");
+    INPUT.focus();
+    MESSAGES.scrollTop = MESSAGES.scrollHeight;
+  }
+
+  function closePanel() {
+    PANEL.hidden = true;
+    TOGGLE.setAttribute("aria-expanded", "false");
+  }
+
+  TOGGLE.addEventListener("click", function () {
+    if (PANEL.hidden) openPanel(); else closePanel();
+  });
+  CLOSE.addEventListener("click", function () {
+    closePanel();
+    TOGGLE.focus();
+  });
+  document.addEventListener("click", function (event) {
+    var target = event.target;
+    var inside = target instanceof Element && target.closest("#assistant");
+    if (!PANEL.hidden && !inside) closePanel();
+  });
+  function otherOverlayOpen() {
+    return ["zoom-overlay", "review-modal", "settlement-modal", "submit-modal", "confirm-modal"].some(function (id) {
+      var element = document.getElementById(id);
+      return element && !element.hidden;
+    });
+  }
+
+  document.addEventListener("keydown", function (event) {
+    if (event.key !== "Escape" || PANEL.hidden || otherOverlayOpen()) return;
+    closePanel();
+    TOGGLE.focus();
+    event.stopImmediatePropagation();
+    event.preventDefault();
+  }, true);
+
+  messages = loadHistory();
+  render();
+})();
+</script>

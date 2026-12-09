@@ -1,0 +1,522 @@
+[
+  {
+    "page": "batch",
+    "state": "batch-paired",
+    "kind": "element",
+    "element": "ai-log",
+    "file": "batch-paired/ai-log.png",
+    "sha256": "5c2817b174f024b3849e33611af03e09b7b5a63ecf6eff95e9c469ff59063e54",
+    "viewport": {
+      "width": 1600,
+      "height": 1000
+    },
+    "deviceScaleFactor": 2
+  },
+  {
+    "page": "batch",
+    "state": "batch-paired",
+    "kind": "element",
+    "element": "group-first",
+    "file": "batch-paired/group-first.png",
+    "sha256": "f97737ba0a3351d69814d36f8ce2d0e83fc0fbf4ecb54dde4de04ed9d98756f7",
+    "viewport": {
+      "width": 1600,
+      "height": 1000
+    },
+    "deviceScaleFactor": 2
+  },
+  {
+    "page": "batch",
+    "state": "batch-paired",
+    "kind": "element",
+    "element": "group-list",
+    "file": "batch-paired/group-list.png",
+    "sha256": "a98cee3c95c9d307c7af44b6fcb370339d0b3a7e5f9a8e36f13eae49b7af7610",
+    "viewport": {
+      "width": 1600,
+      "height": 1000
+    },
+    "deviceScaleFactor": 2
+  },
+  {
+    "page": "batch",
+    "state": "batch-paired",
+    "kind": "full",
+    "element": null,
+    "file": "batch-paired/full.png",
+    "sha256": "048ce0d43e55ed8aaaaaaf0d80c947cd7dc0060b8f189bfd3017b0e905e5be41",
+    "viewport": {
+      "width": 1600,
+      "height": 1000
+    },
+    "deviceScaleFactor": 2
+  },
+  {
+    "page": "batch",
+    "state": "batch-paired",
+    "kind": "element",
+    "element": "steps",
+    "file": "batch-paired/steps.png",
+    "sha256": "39b6520f1a6981595a611e5b863ac277c1b37ad9e93bd7067f62c828230048ae",
+    "viewport": {
+      "width": 1600,
+      "height": 1000
+    },
+    "deviceScaleFactor": 2
+  },
+  {
+    "page": "batch",
+    "state": "batch-staging",
+    "kind": "element",
+    "element": "ai-log",
+    "file": "batch-staging/ai-log.png",
+    "sha256": "b94c2941030915920cac8aa279ee02a7c8c203432ec42c9efafac3db990067a8",
+    "viewport": {
+      "width": 1600,
+      "height": 1000
+    },
+    "deviceScaleFactor": 2
+  },
+  {
+    "page": "batch",
+    "state": "batch-staging",
+    "kind": "element",
+    "element": "file-card-first",
+    "file": "batch-staging/file-card-first.png",
+    "sha256": "6e0dd3e8d1a81114bf32daf93510dbbcda15608ccbaf2178f80b354a8f068da8",
+    "viewport": {
+      "width": 1600,
+      "height": 1000
+    },
+    "deviceScaleFactor": 2
+  },
+  {
+    "page": "batch",
+    "state": "batch-staging",
+    "kind": "element",
+    "element": "file-grid",
+    "file": "batch-staging/file-grid.png",
+    "sha256": "540cce9bd5eea3f00801d20619ac17e220a0d5bee0f10f91db7b0d0279e15054",
+    "viewport": {
+      "width": 1600,
+      "height": 1000
+    },
+    "deviceScaleFactor": 2
+  },
+  {
+    "page": "batch",
+    "state": "batch-staging",
+    "kind": "full",
+    "element": null,
+    "file": "batch-staging/full.png",
+    "sha256": "7c4a69f6e8c939f2dd46afb33ebd00037339cf0f4275bef228bb7c58520a2830",
+    "viewport": {
+      "width": 1600,
+      "height": 1000
+    },
+    "deviceScaleFactor": 2
+  },
+  {
+    "page": "batch",
+    "state": "batch-staging",
+    "kind": "element",
+    "element": "steps",
+    "file": "batch-staging/steps.png",
+    "sha256": "2099c723eadeca3002e2140abc8174786b5b741658ed390cce39fbc29312df6d",
+    "viewport": {
+      "width": 1600,
+      "height": 1000
+    },
+    "deviceScaleFactor": 2
+  },
+  {
+    "page": "batch",
+    "state": "batch-staging",
+    "kind": "element",
+    "element": "summary",
+    "file": "batch-staging/summary.png",
+    "sha256": "358e646a05edc8edc4895ac67cce88bf60b5267fbb7c898e61be96c4a4dc797d",
+    "viewport": {
+      "width": 1600,
+      "height": 1000
+    },
+    "deviceScaleFactor": 2
+  },
+  {
+    "page": "batch",
+    "state": "batch-submit-confirm",
+    "kind": "element",
+    "element": "confirm",
+    "file": "batch-submit-confirm/confirm.png",
+    "sha256": "0eae3d1837c551cc81835105835808bf6a294f9302f342fd548d6b364aa18b3e",
+    "viewport": {
+      "width": 1600,
+      "height": 1000
+    },
+    "deviceScaleFactor": 2
+  },
+  {
+    "page": "batch",
+    "state": "batch-submit-confirm",
+    "kind": "element",
+    "element": "confirm-list",
+    "file": "batch-submit-confirm/confirm-list.png",
+    "sha256": "32beed908de17ecb43e17d8a8173c0978d3af4aaa29aa5bea437f16ee305ad51",
+    "viewport": {
+      "width": 1600,
+      "height": 1000
+    },
+    "deviceScaleFactor": 2
+  },
+  {
+    "page": "batch",
+    "state": "batch-submit-confirm",
+    "kind": "element",
+    "element": "dialog",
+    "file": "batch-submit-confirm/dialog.png",
+    "sha256": "4a10ed5f537c4ffccf5dd84c08416bf3a8a92f4d2134d9622c2e10fe7677b971",
+    "viewport": {
+      "width": 1600,
+      "height": 1000
+    },
+    "deviceScaleFactor": 2
+  },
+  {
+    "page": "batch",
+    "state": "batch-submit-confirm",
+    "kind": "element",
+    "element": "modal",
+    "file": "batch-submit-confirm/modal.png",
+    "sha256": "dbfabd30f113be77cb81eef6358d79082e9b486f8a363275b1e35c1010c50767",
+    "viewport": {
+      "width": 1600,
+      "height": 1000
+    },
+    "deviceScaleFactor": 2
+  },
+  {
+    "page": "batch",
+    "state": "batch-submit-confirm",
+    "kind": "full",
+    "element": null,
+    "file": "batch-submit-confirm/full.png",
+    "sha256": "40fdfe15e269024fe1dc75dae5dc1c407e9a28643ce2888be6c2c48436a3e8fc",
+    "viewport": {
+      "width": 1600,
+      "height": 1000
+    },
+    "deviceScaleFactor": 2
+  },
+  {
+    "page": "batch",
+    "state": "batch-submit-confirm",
+    "kind": "element",
+    "element": "target-row",
+    "file": "batch-submit-confirm/target-row.png",
+    "sha256": "142b459241894fc61c079bb1b16ff561efb8a92a1ee243911345442310e04d91",
+    "viewport": {
+      "width": 1600,
+      "height": 1000
+    },
+    "deviceScaleFactor": 2
+  },
+  {
+    "page": "board",
+    "state": "board-default",
+    "kind": "element",
+    "element": "batch-bar",
+    "file": "board-default/batch-bar.png",
+    "sha256": "7aae9517e3ac41321600c5e5c7a9704a1aa84d3d2a0751d10ed2982cc1dfeed4",
+    "viewport": {
+      "width": 1600,
+      "height": 1000
+    },
+    "deviceScaleFactor": 2
+  },
+  {
+    "page": "board",
+    "state": "board-default",
+    "kind": "full",
+    "element": null,
+    "file": "board-default/full.png",
+    "sha256": "63e6e7a9e8b1c7f7ce63704ae09884bd73a6e479f9282bf82e74934b3aaa0e52",
+    "viewport": {
+      "width": 1600,
+      "height": 1000
+    },
+    "deviceScaleFactor": 2
+  },
+  {
+    "page": "board",
+    "state": "board-default",
+    "kind": "element",
+    "element": "row-first",
+    "file": "board-default/row-first.png",
+    "sha256": "fcaf8c939593db3aa0e3f448a18e9ccb440a7c3b52398fc93701f3a01f6e05bc",
+    "viewport": {
+      "width": 1600,
+      "height": 1000
+    },
+    "deviceScaleFactor": 2
+  },
+  {
+    "page": "board",
+    "state": "board-default",
+    "kind": "element",
+    "element": "stat-grid",
+    "file": "board-default/stat-grid.png",
+    "sha256": "7fe706facbc9bcd8c8b24055fc73174f812fed10ab3251e2b2cfd1fdb37f5a96",
+    "viewport": {
+      "width": 1600,
+      "height": 1000
+    },
+    "deviceScaleFactor": 2
+  },
+  {
+    "page": "board",
+    "state": "board-default",
+    "kind": "element",
+    "element": "table-head",
+    "file": "board-default/table-head.png",
+    "sha256": "1a9db2733b08f826d0e3142d2b2e4fac4c41de5bbbc6a82a63f0666e19830c6f",
+    "viewport": {
+      "width": 1600,
+      "height": 1000
+    },
+    "deviceScaleFactor": 2
+  },
+  {
+    "page": "board",
+    "state": "board-default",
+    "kind": "element",
+    "element": "toolbar",
+    "file": "board-default/toolbar.png",
+    "sha256": "a638deac712cb2190f521bab45d38ca7a006fa38b2845221de4b14903387d9d6",
+    "viewport": {
+      "width": 1600,
+      "height": 1000
+    },
+    "deviceScaleFactor": 2
+  },
+  {
+    "page": "board",
+    "state": "board-filtered",
+    "kind": "full",
+    "element": null,
+    "file": "board-filtered/full.png",
+    "sha256": "c44e6c33a70f305cf0996c29e5f3302f79bd746686d26895fbd2aea8d0bbded7",
+    "viewport": {
+      "width": 1600,
+      "height": 1000
+    },
+    "deviceScaleFactor": 2
+  },
+  {
+    "page": "board",
+    "state": "board-filtered",
+    "kind": "element",
+    "element": "row-first",
+    "file": "board-filtered/row-first.png",
+    "sha256": "1c29c2b739f79850064503599baf72f09640f90e5252454d2b9566881ddaa568",
+    "viewport": {
+      "width": 1600,
+      "height": 1000
+    },
+    "deviceScaleFactor": 2
+  },
+  {
+    "page": "board",
+    "state": "board-filtered",
+    "kind": "element",
+    "element": "search-input",
+    "file": "board-filtered/search-input.png",
+    "sha256": "3373a2a83a096a970075e61549074e9cc705926e9602ad30ef7e0dd6ae178013",
+    "viewport": {
+      "width": 1600,
+      "height": 1000
+    },
+    "deviceScaleFactor": 2
+  },
+  {
+    "page": "board",
+    "state": "board-filtered",
+    "kind": "element",
+    "element": "stat-grid",
+    "file": "board-filtered/stat-grid.png",
+    "sha256": "238db7d3bf02073d623e2816c787d562236d0bd2cbf452cb0529ae93144fc1a7",
+    "viewport": {
+      "width": 1600,
+      "height": 1000
+    },
+    "deviceScaleFactor": 2
+  },
+  {
+    "page": "board",
+    "state": "board-filtered",
+    "kind": "element",
+    "element": "toolbar",
+    "file": "board-filtered/toolbar.png",
+    "sha256": "a47bff02b9bc79a171c421d8f8912f59f6a64c3f8e29061ba013fc6c2f6faa05",
+    "viewport": {
+      "width": 1600,
+      "height": 1000
+    },
+    "deviceScaleFactor": 2
+  },
+  {
+    "page": "board",
+    "state": "board-review",
+    "kind": "element",
+    "element": "modal",
+    "file": "board-review/modal.png",
+    "sha256": "027b41dec7c0d5adadc121fe3dd419550463d6008214e76617368db85c9886e3",
+    "viewport": {
+      "width": 1600,
+      "height": 1000
+    },
+    "deviceScaleFactor": 2
+  },
+  {
+    "page": "board",
+    "state": "board-review",
+    "kind": "full",
+    "element": null,
+    "file": "board-review/full.png",
+    "sha256": "027b41dec7c0d5adadc121fe3dd419550463d6008214e76617368db85c9886e3",
+    "viewport": {
+      "width": 1600,
+      "height": 1000
+    },
+    "deviceScaleFactor": 2
+  },
+  {
+    "page": "board",
+    "state": "board-review",
+    "kind": "element",
+    "element": "review-comment",
+    "file": "board-review/review-comment.png",
+    "sha256": "86e5a86a1a45b8b6544bb78d811505e39582e736080a5d5d61a9552a05985775",
+    "viewport": {
+      "width": 1600,
+      "height": 1000
+    },
+    "deviceScaleFactor": 2
+  },
+  {
+    "page": "board",
+    "state": "board-review",
+    "kind": "element",
+    "element": "review-context",
+    "file": "board-review/review-context.png",
+    "sha256": "fb45a7ef1fcfa22aeb5cbe6d4ca6049d7bb76ddec5aa5cceffb123b13e9297c5",
+    "viewport": {
+      "width": 1600,
+      "height": 1000
+    },
+    "deviceScaleFactor": 2
+  },
+  {
+    "page": "board",
+    "state": "board-settlement",
+    "kind": "full",
+    "element": null,
+    "file": "board-settlement/full.png",
+    "sha256": "b0fab058584bd946e3b86de6c4241d99a9c8b395d9280cd601396572eede6c98",
+    "viewport": {
+      "width": 1600,
+      "height": 1000
+    },
+    "deviceScaleFactor": 2
+  },
+  {
+    "page": "board",
+    "state": "board-settlement",
+    "kind": "element",
+    "element": "row-first",
+    "file": "board-settlement/row-first.png",
+    "sha256": "1ac8ad7d7e9987e0831fa343cae76bb558e98c39e4ccf36885846c3d775ae618",
+    "viewport": {
+      "width": 1600,
+      "height": 1000
+    },
+    "deviceScaleFactor": 2
+  },
+  {
+    "page": "board",
+    "state": "board-settlement",
+    "kind": "element",
+    "element": "settlement-cell",
+    "file": "board-settlement/settlement-cell.png",
+    "sha256": "086710d1d6650f70a825dd587c1bdbb5bf9e3050dff00eac82e212ecdc7b9f8f",
+    "viewport": {
+      "width": 1600,
+      "height": 1000
+    },
+    "deviceScaleFactor": 2
+  },
+  {
+    "page": "board",
+    "state": "board-settlement",
+    "kind": "element",
+    "element": "stat-grid",
+    "file": "board-settlement/stat-grid.png",
+    "sha256": "3399dd77a8cc8664187b7b75667db18649450625fefc0744b24e45586e826d93",
+    "viewport": {
+      "width": 1600,
+      "height": 1000
+    },
+    "deviceScaleFactor": 2
+  },
+  {
+    "page": "panel",
+    "state": "panel-item",
+    "kind": "full",
+    "element": null,
+    "file": "panel-item/full.png",
+    "sha256": "f7be73a2b0dc20bd3ea611468e0cac73dcde373e698ac400a6c76478ceeca2f6",
+    "viewport": {
+      "width": 1600,
+      "height": 1000
+    },
+    "deviceScaleFactor": 2
+  },
+  {
+    "page": "panel",
+    "state": "panel-item",
+    "kind": "element",
+    "element": "panel",
+    "file": "panel-item/panel.png",
+    "sha256": "5d8996f3e2cc65a61fd37d944c825c9aa050ec99e8c07bdd7f356633cfb726fe",
+    "viewport": {
+      "width": 1600,
+      "height": 1000
+    },
+    "deviceScaleFactor": 2
+  },
+  {
+    "page": "panel",
+    "state": "panel-item",
+    "kind": "element",
+    "element": "panel-body",
+    "file": "panel-item/panel-body.png",
+    "sha256": "05f5b519469bba86bf568ee4288932a047dc3311b1cf28d1d4965bc731815bba",
+    "viewport": {
+      "width": 1600,
+      "height": 1000
+    },
+    "deviceScaleFactor": 2
+  },
+  {
+    "page": "panel",
+    "state": "panel-item",
+    "kind": "element",
+    "element": "panel-head",
+    "file": "panel-item/panel-head.png",
+    "sha256": "2561b5914064fd900cfd6b79ab68ac835d33a6babf6b530757701477470fe31e",
+    "viewport": {
+      "width": 1600,
+      "height": 1000
+    },
+    "deviceScaleFactor": 2
+  }
+]

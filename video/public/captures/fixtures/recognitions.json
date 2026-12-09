@@ -1,0 +1,91 @@
+{
+  "demo-batch-invoice-108.png": {
+    "kind": "invoice", "_source": "image", "invoice_amount": 108,
+    "invoice_no": "26117000001111222233", "remark_order_no": "20261126001111222233",
+    "buyer_name": "演示单位", "buyer_id": "", "invoice_date": "2026-11-18",
+    "travel_date": "", "departure": "", "destination": "",
+    "items_summary": "夸克网盘会员", "amount": null, "platform": "unknown",
+    "order_no": "", "merchant_no": "", "handwritten_notes": ""
+  },
+  "demo-batch-payment-108.png": {
+    "kind": "payment", "_source": "image", "amount": 108, "platform": "alipay",
+    "order_no": "20261126001111222233", "merchant_no": "", "paid_on": "2026-11-18",
+    "invoice_amount": null, "invoice_no": "", "remark_order_no": "",
+    "invoice_date": "", "travel_date": "", "departure": "", "destination": "",
+    "items_summary": "", "handwritten_notes": ""
+  },
+  "demo-batch-invoice-198.png": {
+    "kind": "invoice", "_source": "image", "invoice_amount": 198,
+    "invoice_no": "26117000002222333344", "remark_order_no": "",
+    "buyer_name": "演示单位", "buyer_id": "", "invoice_date": "2026-11-17",
+    "travel_date": "", "departure": "", "destination": "",
+    "items_summary": "网口转换器两只", "amount": null, "platform": "unknown",
+    "order_no": "", "merchant_no": "", "handwritten_notes": ""
+  },
+  "demo-batch-payment-198.png": {
+    "kind": "payment", "_source": "image", "amount": 198, "platform": "wechat",
+    "order_no": "4200001234202611209876543210", "merchant_no": "", "paid_on": "2026-11-17",
+    "invoice_amount": null, "invoice_no": "", "remark_order_no": "",
+    "invoice_date": "", "travel_date": "", "departure": "", "destination": "",
+    "items_summary": "", "handwritten_notes": ""
+  },
+  "demo-batch-refund-10.png": {
+    "kind": "refund", "_source": "image", "amount": 10, "platform": "wechat",
+    "order_no": "4200001234202611209876543210", "merchant_no": "", "paid_on": "2026-11-19",
+    "invoice_amount": null, "invoice_no": "", "remark_order_no": "",
+    "invoice_date": "", "travel_date": "", "departure": "", "destination": "",
+    "items_summary": "", "handwritten_notes": ""
+  },
+  "demo-batch-invoice-469.png": {
+    "kind": "invoice", "_source": "image", "invoice_amount": 469,
+    "invoice_no": "26117000003333444455", "remark_order_no": "",
+    "buyer_name": "演示单位", "buyer_id": "", "invoice_date": "2026-11-16",
+    "travel_date": "", "departure": "", "destination": "",
+    "items_summary": "移动硬盘 1TB", "amount": null, "platform": "unknown",
+    "order_no": "", "merchant_no": "", "handwritten_notes": ""
+  },
+  "demo-batch-payment-469.png": {
+    "kind": "payment", "_source": "image", "amount": 469, "platform": "other",
+    "order_no": "312345678902", "merchant_no": "", "paid_on": "2026-11-16",
+    "invoice_amount": null, "invoice_no": "", "remark_order_no": "",
+    "invoice_date": "", "travel_date": "", "departure": "", "destination": "",
+    "items_summary": "", "handwritten_notes": ""
+  },
+  "demo-batch-order-469.png": {
+    "kind": "order", "_source": "image", "amount": 469, "platform": "other",
+    "order_no": "312345678902", "merchant_no": "", "paid_on": "",
+    "invoice_amount": null, "invoice_no": "", "remark_order_no": "",
+    "invoice_date": "", "travel_date": "", "departure": "", "destination": "",
+    "items_summary": "京东订单 移动硬盘", "handwritten_notes": ""
+  },
+  "demo-batch-support-1096.png": {
+    "kind": "support", "_source": "image", "amount": 1096.5, "platform": "unknown",
+    "order_no": "", "merchant_no": "", "paid_on": "",
+    "invoice_amount": null, "invoice_no": "", "remark_order_no": "",
+    "invoice_date": "", "travel_date": "", "departure": "", "destination": "",
+    "items_summary": "腾讯云充值 1096.50 元入余额", "handwritten_notes": ""
+  },
+  "demo-batch-invoice-1096.png": {
+    "kind": "invoice", "_source": "image", "invoice_amount": 1096.5,
+    "invoice_no": "26117000004444555566", "remark_order_no": "",
+    "buyer_name": "演示单位", "buyer_id": "", "invoice_date": "2026-11-15",
+    "travel_date": "", "departure": "", "destination": "",
+    "items_summary": "云服务充值", "amount": null, "platform": "unknown",
+    "order_no": "", "merchant_no": "", "handwritten_notes": ""
+  },
+  "demo-batch-invoice-60.png": {
+    "kind": "invoice", "_source": "image", "invoice_amount": 60,
+    "invoice_no": "26117000005555666677", "remark_order_no": "",
+    "buyer_name": "演示单位", "buyer_id": "", "invoice_date": "2026-11-14",
+    "travel_date": "", "departure": "", "destination": "",
+    "items_summary": "打印纸一包", "amount": null, "platform": "unknown",
+    "order_no": "", "merchant_no": "", "handwritten_notes": ""
+  },
+  "demo-batch-item-photo.png": {
+    "kind": "item", "_source": "image", "items_summary": "移动硬盘与包装盒",
+    "amount": null, "platform": "unknown", "order_no": "", "merchant_no": "",
+    "paid_on": "", "invoice_amount": null, "invoice_no": "", "remark_order_no": "",
+    "invoice_date": "", "travel_date": "", "departure": "", "destination": "",
+    "handwritten_notes": ""
+  }
+}

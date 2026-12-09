@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+# 同一分支的新推送取消上一轮未完成的检查，tag 与 main 的推送不取消
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # 版本与 .pre-commit-config.yaml 的两个钩子保持一致
+      - run: pip install ruff==0.17.5 django-upgrade==1.33.0
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: django-upgrade --target-version 6.1 $(git ls-files '*.py')
+      # django-upgrade 原地改写，无文件变更即通过
+      - run: git diff --exit-code
+
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.lock
+      - run: pip install uv==0.12.17
+      # 按文档命令原地重新生成，与提交的锁文件不一致时失败
+      - run: uv pip compile requirements.txt -o requirements.lock --generate-hashes --python-version 3.12
+      - run: git diff --exit-code -- requirements.lock
+      - run: python manage.py check
+      # 部署检查：已接受的 6 条警告在 settings_test 里沉默，新增警告即失败
+      - run: python manage.py check --deploy --fail-level WARNING --settings=config.settings_test
+      - run: python manage.py makemigrations --check --dry-run
+
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres-test
+          POSTGRES_DB: invoice_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+    env:
+      TEST_DATABASE_URL: postgres://postgres:postgres-test@localhost:5432/invoice_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.lock
+      - run: coverage run --source=core,config manage.py test --settings=config.settings_test --parallel 4
+      - run: coverage combine
+      - run: coverage report -m
