@@ -1,0 +1,4776 @@
+{% extends "core/base.html" %}
+{% block title %}批量提交{% endblock %}
+{% block assistant_page %}batch_create{% endblock %}
+
+{% block extra_css %}
+  /* 批量提交页：只补设计系统未覆盖的分区排布，颜色一律取设计令牌 */
+  .batch-section { margin-top: 22px; }
+  .batch-section > .card-title { padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+  .batch-section > .helptext { max-width: 640px; }
+
+  .batch-picks { display: flex; flex-wrap: wrap; gap: 12px 16px; margin-bottom: 14px; }
+  .batch-pick { flex: 1 1 260px; min-width: 0; max-width: 420px; }
+  .batch-pick .field-label { margin: 0 0 6px; }
+
+  .upload-grid { display: flex; flex-wrap: wrap; gap: 10px 24px; align-items: flex-start; }
+  .upload-control { flex: 1 1 360px; min-width: 0; max-width: 520px; }
+  .upload-help { flex: 1 1 320px; max-width: 560px; }
+
+  .batch-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
+
+  /* 步骤指示：当前步骤用实心编号标出，点击跳到对应分区 */
+  .batch-steps { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+  .batch-steps a {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 3px 10px; border: 1px solid var(--border); border-radius: 999px;
+    color: var(--muted-foreground); font-size: 12px; text-decoration: none;
+  }
+  .batch-steps a:hover { border-color: var(--border-strong); color: var(--foreground); }
+  .batch-steps a .step-no {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 16px; height: 16px; border-radius: 999px;
+    background: var(--muted); color: var(--muted-foreground-strong); font-size: 10px;
+  }
+  .batch-steps a.current { border-color: var(--foreground); color: var(--foreground); font-weight: 600; }
+  .batch-steps a.current .step-no { background: var(--foreground); color: var(--background); }
+  /* 已完成步骤：编号换成对勾，文字仍可点回退 */
+  .batch-steps a.done { color: var(--foreground); }
+  .batch-steps a.done .step-no { background: var(--success); color: var(--background); }
+  /* 不可用步骤：点击前就能看到原因，不靠点击后的报错 */
+  .batch-steps a[aria-disabled="true"] { color: var(--muted-foreground); cursor: not-allowed; border-style: dashed; }
+  .batch-steps a[aria-disabled="true"]:hover { border-color: var(--border); color: var(--muted-foreground); }
+  .batch-steps-note { margin: -8px 0 14px; }
+  .batch-section[id] { scroll-margin-top: calc(var(--app-bar-h) + 12px); }
+
+  /* 待办清单：按状态分组的定位入口，条目数与吸附栏“待处理 N 项”一致 */
+  .todo-panel { margin: 0 0 14px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--card); }
+  .todo-panel[hidden] { display: none; }
+  .todo-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; }
+  .todo-head b { font-size: 13px; }
+  .todo-head .helptext { margin: 0; }
+  .todo-groups { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .todo-chip {
+    height: auto; padding: 3px 10px; border: 1px solid var(--border); border-radius: 999px;
+    background: var(--background); color: var(--foreground); font-size: 12px;
+  }
+  .todo-chip[aria-pressed="true"] { border-color: var(--foreground); background: var(--foreground); color: var(--background); }
+  .todo-list { margin: 8px 0 0; padding: 0; list-style: none; }
+  .todo-list li { margin: 0 0 4px; }
+  .todo-item {
+    display: flex; align-items: baseline; gap: 8px; width: 100%; height: auto; min-height: 32px;
+    padding: 4px 8px; border: 1px solid transparent; border-radius: var(--radius-md);
+    background: var(--background); color: var(--foreground); font-size: 12px; font-weight: 400;
+    text-align: left; box-shadow: none; cursor: pointer;
+  }
+  .todo-item:hover { border-color: var(--border-strong); }
+  .todo-item .todo-kind { flex: none; color: var(--danger); }
+  .todo-item .todo-text { flex: 1; min-width: 0; word-break: break-all; }
+  .todo-empty { margin-top: 8px; }
+
+  /* 组卡片：默认摘要行，展开后才出编辑字段与成员操作 */
+  .group-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin-top: 6px; font-size: 12px; }
+  .group-summary .sum-item { color: var(--muted-foreground); }
+  .group-summary .sum-item b { color: var(--foreground); font-variant-numeric: tabular-nums; }
+  .group-summary .sum-warn { color: var(--danger); }
+  .group-toggle { margin-top: 8px; }
+  .group-detail[hidden] { display: none; }
+
+  /* 未配对与待确认区的多选工具条 */
+  .bulk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 8px 0; }
+  .bulk-bar[hidden] { display: none; }
+  .bulk-bar .bulk-count { color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .bulk-bar select { width: auto; height: 30px; padding: 0 8px; font-size: 12px; }
+  .bulk-pick { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; }
+  .bulk-pick input { margin: 0; }
+  .unmatched-row .row-pick { flex: none; margin: 0; }
+  .pending-row-pick { display: inline-flex; align-items: center; gap: 6px; margin: 6px 0 0; font-size: 12px; }
+
+  /* 流程日志：按阶段折叠。条目与空态的样式在 _design.css 的 .ai-log 段 */
+  .ai-log-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 8px; }
+  .ai-log-tools label { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; }
+  .ai-log-tools input { margin: 0; }
+  .ai-log-stage { margin: 0 0 6px; }
+  .ai-log-stage > summary { cursor: pointer; font-size: 12px; font-weight: 600; color: var(--foreground); }
+  .ai-log-stage ul { list-style: none; margin: 4px 0 0; padding: 0; }
+
+  /* 配对报告：按提交组分块，块上标核对状态 */
+  .report-group { margin: 10px 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--card); }
+  .report-group-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+  .report-group-head b { font-size: 13px; }
+  .report-check-state { font-size: 11px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted-foreground); }
+  .report-check-state.is-checked { border-color: var(--success); color: var(--success); }
+  .report-group-meta { margin-top: 4px; font-size: 12px; color: var(--muted-foreground); }
+  .report-group-meta .sum-warn { color: var(--danger); }
+  .report-locate { margin-left: auto; }
+
+  .file-cards-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 14px 0 10px; }
+  .file-cards-head .ai-summary { flex: 1 1 auto; margin: 0; }
+  .attach-grid[hidden] { display: none; }
+
+  /* 底部吸附提交栏：可提交条数、待处理项、核对状态与提交按钮始终可见 */
+  .batch-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 20;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 16px;
+    margin: 22px -16px -16px;
+    padding: 10px 16px;
+    border-top: 1px solid var(--border);
+    border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+    background: var(--card);
+    box-shadow: var(--shadow-up);
+  }
+  .batch-bar-info { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; flex: 1 1 auto; min-width: 0; }
+  .batch-bar-item { display: inline-flex; align-items: baseline; gap: 6px; min-width: 0; color: var(--muted-foreground); font-size: 12px; }
+  .batch-bar-item b { color: var(--foreground); font-variant-numeric: tabular-nums; }
+  .batch-bar-item .bar-batch-name { overflow-wrap: anywhere; }
+  .batch-bar-link {
+    height: auto; padding: 2px 9px; border: 1px solid var(--border); border-radius: 999px;
+    background: var(--background); color: var(--foreground); font-size: 12px;
+  }
+  .batch-bar-link.warn { border-color: var(--danger-border); background: var(--danger-bg); color: var(--danger); }
+  .batch-bar-link:disabled { color: var(--muted-foreground); }
+  @media (hover: none) {
+    .batch-bar-link { min-height: 32px; padding: 4px 12px; }
+  }
+  #batch-bar #submit-button { flex: none; }
+  /* 宽屏一行放得下全部信息：详情常驻，展开开关不需要 */
+  #bar-expand { display: none; }
+  .batch-bar-detail { display: flex; align-items: center; gap: 4px 16px; }
+
+  /* 窄屏下提交栏抬到底部 dock 上方，AI 助手入口随之上移，互不遮挡 */
+  @media (max-width: 860px) {
+    body.batch-bar-open .assistant-toggle { bottom: calc(var(--batch-bar-h, 56px) + 16px); }
+  }
+  @media (max-width: 720px) {
+    /* 窄屏改用 fixed：sticky 会被分区顶部夹住，在页面顶部一屏时落到 dock 上 */
+    .batch-bar {
+      position: fixed;
+      left: 12px;
+      right: 12px;
+      bottom: calc(84px + env(safe-area-inset-bottom));
+      margin: 0;
+      padding: 8px 12px;
+      gap: 6px 10px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+    }
+    .batch-bar { gap: 6px 8px; flex-wrap: nowrap; align-items: center; }
+    /* 窄屏默认收成一行：提交目标、可提交数、待处理数与提交按钮，详情按需展开 */
+    .batch-bar-info { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; align-items: center; gap: 2px 8px; overflow: hidden; }
+    /* 提交按钮文案可带括号说明，一行放不下时截断，完整文案留在 title 里 */
+    .batch-bar #submit-button {
+      flex: none; max-width: 30vw; white-space: nowrap;
+      overflow: hidden; text-overflow: ellipsis;
+    }
+    /* 提交目标与可提交数都是单行，窄屏下目标名截断，缺支付侧的括号说明隐藏 */
+    .batch-bar-item { flex: none; white-space: nowrap; }
+    /* 目标名至少留出可读宽度，窄屏下再压缩也不至于不可见 */
+    .batch-bar-item.bar-target { flex: 1 1 72px; min-width: 72px; overflow: hidden; }
+    .batch-bar-item.bar-target .bar-batch-name {
+      display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+      white-space: nowrap; vertical-align: bottom;
+    }
+    .bar-extra { display: none; }
+    #bar-pending { flex: none; white-space: nowrap; }
+    #bar-expand { flex: none; display: inline-flex; white-space: nowrap; }
+    /* 展开后报告核对状态等其余信息另起一行，提交按钮恢复整行与完整文案 */
+    .batch-bar.is-expanded { flex-wrap: wrap; }
+    .batch-bar.is-expanded .batch-bar-info { flex: 1 1 100%; }
+    .batch-bar.is-expanded #submit-button { flex: 1 1 100%; max-width: none; }
+    .batch-bar.is-expanded .bar-extra { display: inline; }
+    .batch-bar-detail { display: none; flex: 1 1 100%; align-items: center; gap: 4px 12px; flex-wrap: wrap; }
+    .batch-bar.is-expanded .batch-bar-detail { display: flex; }
+    .batch-bar:not(.is-expanded) #bar-report { display: none; }
+    /* 固定栏不再占文档流，用等高的内边距保证末尾内容能滚出遮挡区 */
+    body.batch-bar-open #pair-result { padding-bottom: calc(var(--batch-bar-h, 96px) + 16px); }
+    body.batch-bar-open .assistant-toggle {
+      bottom: calc(84px + var(--batch-bar-h, 96px) + 8px + env(safe-area-inset-bottom));
+    }
+  }
+
+  .report-block-title { margin-top: 12px; font-weight: 600; }
+  .attach-review { color: var(--danger); }
+  .report-list { margin: 6px 0 0; padding-left: 18px; }
+  .report-list li { margin: 4px 0; word-break: break-all; }
+  .report-confirm { display: inline-flex; align-items: center; gap: 6px; }
+  .report-warn { color: var(--danger); }
+
+  /* 提交前定位到缺信息的分组时高亮一下。清单定位也会落到成员 chip 与未配对行 */
+  .group-card.attention { border-color: var(--danger); box-shadow: 0 0 0 3px var(--danger-border); }
+  .batch-section.attention { outline: 2px solid var(--danger); outline-offset: 4px; }
+  .chip.attention, .unmatched-row.attention { border-color: var(--danger); box-shadow: 0 0 0 3px var(--danger-border); }
+{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>批量提交报销条目</h1>
+    <p class="page-desc">选好一批票据，系统自动判定类型并配对成组，核对金额与类别后按组提交。</p>
+  </div>
+</div>
+
+{% if not groups %}
+<div class="card empty-state">
+  {% if user.is_staff %}
+    <div class="empty-title">还没有组</div>
+    <p>先在后台创建组，再提交条目。</p>
+    <a class="btn" href="/admin/auth/group/add/">去后台建组</a>
+  {% else %}
+    <div class="empty-title">尚未分配组</div>
+    <p>你的账号尚未分配组，请联系管理员。</p>
+  {% endif %}
+</div>
+{% else %}
+<div class="batch-layout">
+  <div class="card">
+    <div class="ai-summary warn" id="target-mismatch" hidden></div>
+    <div class="batch-picks">
+      {% if show_group_selector %}
+      <div class="batch-pick">
+        <label for="batch-group" class="field-label">组</label>
+        <select id="batch-group">
+          {% for group in groups %}
+            <option value="{{ group.pk }}" {% if selected_group.pk == group.pk %}selected{% endif %}>{{ group.name }}</option>
+          {% endfor %}
+        </select>
+        <div class="helptext">提交到下方所选批次，缺省沿用上次选定的组。</div>
+      </div>
+      {% endif %}
+      <div class="batch-pick" id="batch-target-pick" {% if not group_info.batches %}hidden{% endif %}>
+        <label for="batch-target" class="field-label">批次</label>
+        <select id="batch-target">
+          {% if not target_batch %}
+            <option value="" selected>请选择批次</option>
+          {% endif %}
+          {% for batch in group_info.batches %}
+            <option value="{{ batch.id }}" data-name="{{ batch.name }}" {% if target_batch.pk == batch.id %}selected{% endif %}>{{ batch.label }}</option>
+          {% endfor %}
+        </select>
+        <div class="helptext">只列出可提交的未上报批次。没有上次选择的目标时需要先选组与批次。</div>
+      </div>
+    </div>
+    {% if can_create_anywhere %}
+    <details class="new-batch{% if not group_info.batches %} no-batch{% endif %}" id="batch-create-box" {% if not group_info.can_create %}hidden{% endif %}>
+      {% include "core/_batch_add_summary.html" %}
+      <form id="batch-create-form">
+        <input type="text" name="name" maxlength="100" required placeholder="批次名称" aria-label="批次名称">
+        <button type="submit" class="secondary small">创建</button>
+      </form>
+    </details>
+    {% endif %}
+    <div class="ai-summary warn" id="no-batch-warning" {% if not group_info.empty_message %}hidden{% endif %}>{{ group_info.empty_message }}</div>
+    <form id="batch-csrf" hidden>{% csrf_token %}</form>
+    {% if vision_configured %}
+
+    <nav class="batch-steps" id="batch-steps" aria-label="提交步骤">
+      <a href="#file-section" data-step="upload"><span class="step-no">1</span>上传</a>
+      <a href="#file-section" data-step="detect"><span class="step-no">2</span>识别</a>
+      <a href="#groups-section" data-step="pair"><span class="step-no">3</span>配对</a>
+      <a href="#report-section" data-step="review"><span class="step-no">4</span>核对</a>
+      <a href="#batch-bar" data-step="submit"><span class="step-no">5</span>提交</a>
+    </nav>
+    <p class="helptext batch-steps-note" id="batch-steps-note" hidden></p>
+
+    <section class="batch-section" id="file-section">
+      <div class="card-title"><h2>选择文件</h2></div>
+      <div class="upload-grid">
+        <div class="upload-control">
+          <label for="batch-upload" class="field-label">混合上传票据文件（发票 / 支付记录 / 对公转账凭证 / 退款记录 / 平台订单截图 / 证明材料 / 实物图）</label>
+          <input type="file" id="batch-upload" multiple accept=".jpg,.jpeg,.png,.pdf">
+        </div>
+        <div class="helptext upload-help">一次选择一批票据，系统自动判定类型并配对成组。配不上支付侧的发票会生成单边发票组，补传支付记录或对公转账凭证后才能提交。</div>
+      </div>
+      <div class="file-cards-head">
+        <div class="ai-summary" id="batch-summary">尚未上传文件</div>
+        <button type="button" class="small secondary" id="file-cards-toggle" aria-expanded="true" aria-controls="file-cards" hidden>收起文件卡片</button>
+      </div>
+      <div class="attach-grid compact" id="file-cards"></div>
+      <div class="errorlist" id="batch-error" hidden></div>
+      <div class="batch-actions" id="pair-entry" hidden>
+        <button type="button" id="pair-button">开始配对</button>
+        <button type="button" class="small secondary" id="redetect-all-button">重新识别全部</button>
+        <span class="helptext">重新识别会按识别结果覆盖卡片上已填写的字段</span>
+        <span class="helptext" id="pair-repair-hint" hidden>重新配对会按当前文件与识别结果重新分组，之前的分组调整不再保留</span>
+      </div>
+    </section>
+
+    <div id="pair-result" hidden>
+      <div class="todo-panel" id="todo-panel" hidden>
+        <div class="todo-head">
+          <b id="todo-count">待处理 0 项</b>
+          <span class="helptext">点条目定位到对应的组或文件，计数与底部吸附栏一致。</span>
+        </div>
+        <div class="todo-groups" id="todo-groups"></div>
+        <ul class="todo-list" id="todo-list"></ul>
+      </div>
+
+      <section class="batch-section" id="groups-section">
+        <div class="card-title"><h2>分组预览</h2></div>
+        <div class="helptext">{{ category_notes }}</div>
+        <div class="batch-actions" id="agent-entry" hidden>
+          <button type="button" id="agent-button">智能体补配</button>
+          <span class="helptext">对规则配不上的文件做多轮定向重读</span>
+        </div>
+        <div class="batch-actions" id="inspect-entry" hidden>
+          <button type="button" id="inspect-button">审查全部</button>
+          <span class="helptext">全屏连续翻看票据，方向键切换上一张、下一张，PageUp / PageDown 按组切换</span>
+        </div>
+        <div id="group-list"></div>
+      </section>
+
+      <section class="batch-section" id="duplicate-section" hidden>
+        <div class="card-title"><h2>疑似重复</h2></div>
+        <div class="ai-summary warn" id="duplicate-summary"></div>
+        <div class="helptext">按文件内容、发票号码、支付单号识别，仅作提示，不自动删除。保留一张，其余删除即可。删除前会弹确认框，删除后不可恢复。</div>
+        <div id="duplicate-list"></div>
+      </section>
+
+      <section class="batch-section" id="pending-section">
+        <div class="card-title"><h2>待确认组</h2></div>
+        <div class="bulk-bar" id="pending-bulk" hidden>
+          <label class="bulk-pick"><input type="checkbox" id="pending-select-all"> 全选</label>
+          <span class="bulk-count" id="pending-bulk-count">已选 0 组</span>
+          <select id="pending-bulk-target"></select>
+          <button type="button" class="small secondary" id="pending-bulk-merge">批量并入此组</button>
+          <button type="button" class="small secondary" id="pending-bulk-promote">批量设为新组</button>
+          <button type="button" class="small secondary" id="pending-bulk-delete">批量删除</button>
+        </div>
+        <div id="pending-list"></div>
+      </section>
+
+      <section class="batch-section" id="unmatched-section">
+        <div class="card-title"><h2>未配对</h2></div>
+        <div class="bulk-bar" id="unmatched-bulk" hidden>
+          <label class="bulk-pick"><input type="checkbox" id="unmatched-select-all"> 全选</label>
+          <span class="bulk-count" id="unmatched-bulk-count">已选 0 个文件</span>
+          <select id="unmatched-bulk-target"></select>
+          <button type="button" class="small secondary" id="unmatched-bulk-join">批量加入此组</button>
+          <button type="button" class="small secondary" id="unmatched-bulk-create">批量设为新组</button>
+          <button type="button" class="small secondary" id="unmatched-bulk-delete">批量删除</button>
+        </div>
+        <div id="unmatched-list"></div>
+      </section>
+
+      <section class="batch-section" id="report-section" hidden>
+        <div class="card-title"><h2>配对报告</h2></div>
+        <div id="report-body"></div>
+        <div class="batch-actions">
+          <label class="report-confirm"><input type="checkbox" id="report-confirm"> 我已核对上述配对报告</label>
+          <button type="button" id="report-download">下载配对报告</button>
+        </div>
+        <div class="helptext" id="report-confirm-hint"></div>
+      </section>
+
+      <div class="batch-bar" id="batch-bar">
+        <div class="batch-bar-info">
+          <span class="batch-bar-item bar-target">提交目标 <b class="bar-batch-name" id="bar-batch-name">—</b></span>
+          <span class="batch-bar-item bar-submittable">可提交 <b id="bar-submittable">0 条</b><span class="bar-extra" id="bar-submittable-extra"></span></span>
+          <button type="button" class="batch-bar-link" id="bar-pending" disabled>待处理 0 项</button>
+          <button type="button" class="batch-bar-link" id="bar-expand" aria-expanded="false" aria-controls="bar-detail">展开</button>
+        </div>
+        <div class="batch-bar-detail" id="bar-detail">
+          <button type="button" class="batch-bar-link" id="bar-report" disabled>报告生成中</button>
+        </div>
+        <button type="button" id="submit-button" disabled>提交 0 条</button>
+      </div>
+    </div>
+    {% elif group_info.batches or can_create_anywhere %}
+    <div class="ai-summary warn" id="single-submit-wrap" {% if not target_batch %}hidden{% endif %}>未配置识别服务，请使用<a id="single-submit-link" href="{% url 'item_create' %}?group={{ selected_group.pk }}{% if target_batch %}&batch={{ target_batch.pk }}{% endif %}">单条提交</a>。</div>
+    {% endif %}
+  </div>
+
+
+  <aside class="card ai-log-card">
+    <div class="card-title"><h2>AI 处理流程</h2></div>
+    <div class="ai-log-tools">
+      <label><input type="checkbox" id="ai-log-warn-only"> 只看错误与存疑</label>
+      <button type="button" class="small secondary" id="ai-log-clear">清空当前视图</button>
+    </div>
+    <div class="ai-log" id="ai-log"><p class="ai-log-empty-note">等待上传文件…</p></div>
+  </aside>
+</div>
+
+
+{{ categories|json_script:"categories-data" }}
+{{ group_info|json_script:"group-info-data" }}
+{{ restore_payload|json_script:"restore-data" }}
+<datalist id="payer-options"></datalist>
+<template id="file-card-template">
+  <div class="attach-card">
+    <div class="attach-preview"></div>
+    <div class="attach-body">
+      <div class="attach-name"></div>
+      <div class="attach-status"></div>
+      <label class="attach-field">类型
+        <select data-role="kind">
+          <option value="unknown">未识别</option>
+          <option value="invoice">发票</option>
+          <option value="payment">支付记录</option>
+          <option value="transfer">对公转账凭证</option>
+          <option value="refund">退款记录</option>
+          <option value="order">平台订单截图</option>
+          <option value="support">证明材料</option>
+          <option value="item">实物图</option>
+        </select>
+      </label>
+      <label class="attach-field amount-label">金额（元）
+        <input type="number" step="0.01" data-role="amount">
+      </label>
+      <div class="attach-fields"></div>
+      <div class="attach-summary helptext"></div>
+      <div class="attach-review helptext" hidden></div>
+      <div class="attach-actions">
+        <button type="button" class="small secondary" data-action="redetect">重新识别</button>
+        <button type="button" class="small secondary" data-action="delete">删除</button>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script>
+(function () {
+  var batchGroupSelect = document.getElementById("batch-group");
+  var batchTarget = document.getElementById("batch-target");
+  var singleSubmitLink = document.getElementById("single-submit-link");
+  var createBox = document.getElementById("batch-create-box");
+  var createForm = document.getElementById("batch-create-form");
+  var noBatchWarning = document.getElementById("no-batch-warning");
+  var csrfInput = document.querySelector("#batch-csrf [name=csrfmiddlewaretoken]");
+  var csrf = csrfInput ? csrfInput.value : "";
+  var batchesUrl = "{% url 'batch_batches' %}";
+  var targetUrl = "{% url 'batch_target' %}";
+  var stateUrl = "{% url 'batch_state_save' %}";
+  var fileUrl = "{% url 'batch_file' %}";
+  var deleteUrl = "{% url 'batch_delete' %}";
+  var batchAddUrl = "{% url 'batch_add' %}";
+  var groupInfoNode = document.getElementById("group-info-data");
+  var groupInfo = groupInfoNode ? JSON.parse(groupInfoNode.textContent) : null;
+  // 单组页面不渲染 #batch-group，选组值只能靠页面数据；提前声明，
+  // 未配置识别服务的页面在提前返回后仍要记住显式选择的批次
+  var GROUP_ID = "{{ selected_group.pk|default:'' }}";
+
+  // ---------- AI 流程面板与放大浮层（浮层为 base 提供的共用实现） ----------
+  // 日志按阶段分组折叠，错误与存疑单独标记。条目留在数组里，筛选与清空重画整个面板。
+  // 未配置识别服务的页面在 uploadInput 为空时提前返回，批次创建与报错路径仍会调用
+  // logLine，所以状态要声明在那个返回之前。
+  var LOG_STAGE_ORDER = ["上传", "识别", "配对", "智能体", "其他"];
+  var LOG_LIMIT = 1000;
+  var logEntries = [];   // {text, head, stage, warn}，最新在前
+  var logWarnOnly = false;
+
+  // 日志筛选与清空：只改当前视图，条目仍留在内存里，关掉筛选能看回全部。
+  // 未配置识别服务的页面也会写日志（创建批次与报错），工具条在这两种页面上都要能用，
+  // 所以监听注册在 uploadInput 提前返回之前。
+  document.getElementById("ai-log-warn-only").addEventListener("change", function () {
+    logWarnOnly = this.checked;
+    renderLog();
+  });
+  // 清空只清当前视图：开着筛选时保留被筛掉的条目，关掉筛选能看回全部
+  document.getElementById("ai-log-clear").addEventListener("click", function () {
+    logEntries = logWarnOnly
+      ? logEntries.filter(function (entry) { return !entry.warn; })
+      : [];
+    renderLog();
+  });
+  function csrfFetch(url, options) {
+    options = options || {};
+    options.credentials = "same-origin";
+    options.headers = Object.assign(
+      {"X-CSRFToken": csrf, "X-Requested-With": "fetch"}, options.headers || {}
+    );
+    return fetch(url, options);
+  }
+
+  function updateSingleSubmitLink() {
+    if (!singleSubmitLink || !batchTarget) return;
+    var wrap = document.getElementById("single-submit-wrap");
+    if (wrap) wrap.hidden = !batchTarget.value;
+    if (!batchTarget.value) return;
+    singleSubmitLink.href = "{% url 'item_create' %}?group="
+      + encodeURIComponent(batchGroupSelect ? batchGroupSelect.value : "{{ selected_group.pk }}")
+      + "&batch=" + encodeURIComponent(batchTarget.value);
+  }
+
+  function renderBatchChoices() {
+    var pick = document.getElementById("batch-target-pick");
+    if (!pick || !batchTarget || !groupInfo) return;
+    var batches = groupInfo.batches || [];
+    var selected = groupInfo.selected_batch ? String(groupInfo.selected_batch) : "";
+    batchTarget.innerHTML = "";
+    if (batches.length && !selected) {
+      var placeholder = document.createElement("option");
+      placeholder.value = "";
+      placeholder.textContent = "请选择批次";
+      batchTarget.appendChild(placeholder);
+    }
+    batches.forEach(function (batch) {
+      var option = document.createElement("option");
+      option.value = batch.id;
+      option.textContent = batch.label;
+      option.dataset.name = batch.name;
+      option.selected = String(batch.id) === selected;
+      batchTarget.appendChild(option);
+    });
+    batchTarget.value = selected;
+    pick.hidden = !batches.length;
+    updateSingleSubmitLink();
+    renderBatchBar();
+  }
+
+  function renderNoBatchWarning() {
+    if (!noBatchWarning) return;
+    var message = groupInfo ? groupInfo.empty_message : "";
+    noBatchWarning.textContent = message || "";
+    noBatchWarning.hidden = !message;
+    if (createBox) createBox.classList.toggle("no-batch", !!message);
+  }
+
+  // 组切换不整页跳转：配对结果在页面内存里，重载即丢失。
+  // 未配置识别服务时页面没有可丢的状态，维持跳转由服务端重渲染。
+  function loadGroupInfo(groupId) {
+    return csrfFetch(batchesUrl + "?group=" + encodeURIComponent(groupId))
+      .then(function (resp) { return resp.ok ? resp.json() : Promise.reject(resp); })
+      .then(applyGroupInfo);
+  }
+
+  if (batchGroupSelect) batchGroupSelect.addEventListener("change", function () {
+    if (!document.getElementById("batch-upload")) {
+      window.location.href = "{% url 'batch_create' %}?group="
+        + encodeURIComponent(batchGroupSelect.value);
+      return;
+    }
+    loadGroupInfo(batchGroupSelect.value)
+      .then(handleTargetChange)
+      .catch(function () { showError("获取该组批次失败，请重试"); });
+  });
+
+  if (batchTarget) {
+    batchTarget.addEventListener("change", handleTargetChange);
+  }
+
+  // 展开后聚焦批次名称，鼠标与键盘进入表单的起点一致
+  if (createBox) createBox.addEventListener("toggle", function () {
+    if (!createBox.open || !createForm) return;
+    var nameInput = createForm.querySelector('input[name="name"]');
+    if (nameInput) nameInput.focus();
+  });
+
+  // 页内新建批次：成功后插到批次下拉最前并选中，不离开页面
+  if (createForm) createForm.addEventListener("submit", function (event) {
+    event.preventDefault();
+    var input = createForm.querySelector('input[name="name"]');
+    var button = createForm.querySelector("button[type=submit]");
+    var name = (input.value || "").trim();
+    if (!name) {
+      input.focus();
+      return;
+    }
+    button.disabled = true;
+    var data = new FormData();
+    data.append("name", name);
+    data.append("group", batchGroupSelect ? batchGroupSelect.value : "{{ selected_group.pk }}");
+    csrfFetch(batchAddUrl, {method: "POST", body: data})
+      .then(function (resp) {
+        return resp.ok ? resp.json() : resp.json().then(function (payload) {
+          throw new Error(payload.error || "创建批次失败");
+        });
+      })
+      .then(function (payload) {
+        groupInfo.batches = [payload.batch].concat(groupInfo.batches || []);
+        groupInfo.selected_batch = payload.batch.id;
+        groupInfo.empty_message = "";
+        renderBatchChoices();
+        renderNoBatchWarning();
+        renderSubmit();
+        handleTargetChange();
+        logLine("已创建批次 " + payload.batch.name + "，已选为提交目标", true, {stage: "上传"});
+      })
+      .catch(function (err) {
+        showError(err && err.message ? err.message : "创建批次失败，请重试");
+      })
+      .then(function () { button.disabled = false; });
+  });
+
+  function applyGroupInfo(data) {
+    groupInfo = data;
+    renderBatchChoices();
+    renderNoBatchWarning();
+    if (createBox) createBox.hidden = !data.can_create;
+    setPayerCapability(!!data.can_assign_payer, data.payer_options || []);
+    if (paired) {
+      // renderGroups 会按成员合计重算实付款与发票金额，先记下手改值再回写
+      var savedAmounts = groups.map(function (group) {
+        return {actual: group.actual === undefined ? "" : group.actual,
+          invoice: group.invoice === undefined ? "" : group.invoice};
+      });
+      renderGroups();
+      applyAmountOverrides(savedAmounts);
+    } else {
+      refreshSummary();
+    }
+    renderSubmit();
+    scheduleSaveState();  // 组选择随快照保存，恢复时回到上次选的组
+  }
+
+  var uploadInput = document.getElementById("batch-upload");
+  if (!uploadInput) return;  // 未配置识别服务时不初始化
+  var KIND_LABELS = {invoice: "发票", payment: "支付记录", transfer: "对公转账凭证", refund: "退款记录", order: "平台订单截图", support: "证明材料", item: "实物图", unknown: "未识别"};
+  var AMOUNT_LABELS = {invoice: "发票金额（元）", payment: "支付金额（元）", transfer: "转账金额（元）", refund: "退款金额（元）", order: "订单金额（元，选填）", support: "流水金额（元，选填）", item: "金额（元，不用填）", unknown: "金额（元）"};
+  var groupCheckUrl = "{% url 'batch_group_check' %}";
+  var FIELD_DEFS = {
+    invoice: [
+      {role: "invoice_no", label: "发票号码"},
+      {role: "remark_order_no", label: "发票备注单号"}
+    ],
+    payment: [
+      {role: "order_no", label: "平台单号"},
+      {role: "merchant_no", label: "商户单号"}
+    ],
+    transfer: [],
+    refund: [
+      {role: "order_no", label: "平台单号"},
+      {role: "merchant_no", label: "商户单号"}
+    ],
+    order: [
+      {role: "order_no", label: "订单号"},
+      {role: "merchant_no", label: "商户单号"}
+    ],
+    support: [],
+    item: [
+      {role: "items_summary", label: "内容摘要"}
+    ],
+    unknown: []
+  };
+  var RESULT_KEYS = {
+    invoice: [["invoice_amount", "amount"], ["invoice_no", "invoice_no"], ["remark_order_no", "remark_order_no"]],
+    payment: [["amount", "amount"], ["order_no", "order_no"], ["merchant_no", "merchant_no"]],
+    transfer: [["amount", "amount"]],
+    refund: [["amount", "amount"], ["order_no", "order_no"], ["merchant_no", "merchant_no"]],
+    order: [["amount", "amount"], ["order_no", "order_no"], ["merchant_no", "merchant_no"]],
+    support: [["amount", "amount"]],
+    item: [["items_summary", "items_summary"]],
+    unknown: []
+  };
+
+  var stageUrl = "{% url 'batch_stage' %}";
+  var detectUrl = "{% url 'batch_detect' %}";
+  var prefillUrl = "{% url 'item_prefill' %}";
+  var pairUrl = "{% url 'batch_pair' %}";
+  var agentRoundUrl = "{% url 'batch_agent_round' %}";
+  var submitUrl = "{% url 'batch_submit' %}";
+  var boardUrl = "{% url 'board' %}";
+  function selectedGroupId() {
+    var select = document.getElementById("batch-group");
+    if (select) return select.value;
+    return GROUP_ID || (groupInfo && groupInfo.group ? groupInfo.group.id : "");
+  }
+  function selectedBatchId() {
+    var select = document.getElementById("batch-target");
+    return select ? select.value : "";
+  }
+  var categories = JSON.parse(document.getElementById("categories-data").textContent);
+  var DEFAULT_PAYER_NAME = "{{ default_payer_name|escapejs }}";
+  // 付款人代传开关随组切换变化（发票管理员只在本组可代传），由组信息驱动
+  var canAssignPayer = false;
+  var payerOptions = [];
+  var PAYER_BY_LABEL = {};
+  function setPayerCapability(canAssign, options) {
+    canAssignPayer = !!canAssign;
+    payerOptions = options || [];
+    PAYER_BY_LABEL = {};
+    var datalist = document.getElementById("payer-options");
+    if (!datalist) return;
+    datalist.innerHTML = "";
+    payerOptions.forEach(function (payer) {
+      var label = payer.name + "（" + payer.username + "）";
+      PAYER_BY_LABEL[label] = payer;
+      var option = document.createElement("option");
+      option.value = label;
+      datalist.appendChild(option);
+    });
+  }
+  if (groupInfo) setPayerCapability(groupInfo.can_assign_payer, groupInfo.payer_options);
+  function payerFromInput(raw) {
+    var payer = PAYER_BY_LABEL[raw];
+    if (payer) return {payer: payer, name: payer.name};
+    var suffix = raw.match(/（([^）]*)）?$/);
+    if (suffix) {
+      var candidates = payerOptions.filter(function (p) {
+        return suffix[1] === p.username || suffix[1].indexOf(p.username) === 0;
+      });
+      if (candidates.length === 1) {
+        return {payer: candidates[0], name: candidates[0].name};
+      }
+      if (candidates.length > 1) {
+        return {payer: null, name: raw.slice(0, suffix.index).trim()};
+      }
+    }
+    return {payer: null, name: raw};
+  }
+  var MAX_FILES = {{ max_files }};
+  var DETECT_CONCURRENCY = 10;  // 首轮识别同时在飞的请求上限
+
+  // 安卓微信（X5）里 iframe 载入 PDF 走下载流程会弹系统「另存为」，预览改文字提示
+  var WECHAT_ANDROID = /Android/i.test(navigator.userAgent) && /MicroMessenger/i.test(navigator.userAgent);
+
+  function pdfNote() {
+    var note = document.createElement("div");
+    note.className = "pdf-note";
+    note.textContent = "微信内不支持 PDF 预览，请用电脑查看";
+    return note;
+  }
+
+  // 图片与 PDF 预览的统一分流：微信安卓不内嵌 PDF，其余用 iframe
+  function fillPreview(container, url, name) {
+    if (/\.pdf$/i.test(name)) {
+      if (WECHAT_ANDROID) {
+        container.appendChild(pdfNote());
+      } else {
+        var frame = document.createElement("iframe");
+        frame.src = url;
+        container.appendChild(frame);
+      }
+      return;
+    }
+    var img = document.createElement("img");
+    img.src = url;
+    container.appendChild(img);
+  }
+
+  var cards = [];          // 当前卡片元素，记录 id 用只增不减的 _index，不能用数组下标
+  var sessionId = null;    // 配对会话 id（服务端暂存文件的引用凭据）
+  var detecting = 0;       // 识别中的卡片数
+  var queueActive = false; // 整批识别队列进行中（卡片间隙 detecting 会瞬时归零）
+  var uploadPhase = "";    // 暂存阶段：uploading 上传中，starting 上传完成待首张识别
+  var uploadCount = 0;     // 本次上传的文件数
+  var uploadLoaded = 0;    // 已上传字节
+  var uploadTotal = 0;     // 上传总字节，进度事件不可计算时为 0
+  var paired = false;
+  var agentRounds = 0;     // 智能体已跑轮数
+  var groups = [];         // {members: [卡片], title, categoryId, actual, invoice, suggestion, solo}
+  var pendingGroups = [];  // [[卡片]]
+  var unmatched = [];      // {card, reason}
+  var duplicateGroups = []; // {members: [卡片], evidence: [{key, value}]}
+  var nextCardIndex = 0;   // 卡片序号只增不减，删除卡片后不复用，配对回包按序号稳定映射
+  var reviewed = new Set();  // 审查浮层里展示过的文件，按暂存 file id 记录，随配对会话保存
+  var agentRunning = false;
+  var pairRunning = false; // 配对请求在飞，回退会丢掉它的响应，此时拒绝回退
+  var reportConfirmed = false;
+  var reportEverConfirmed = false;  // 区分从未核对与改动后需要重新核对
+  var reportFingerprint = "";
+  var fileCardsOpen = false;        // 配对完成后卡片区默认收起，用户展开后保持展开
+  var stageLock = "";               // 流程条回退后停留的阶段，下一次前进动作后清除
+  var pairDiscarded = false;        // 回退丢弃过分组，配对入口据此提示重新配对会覆盖分组
+
+  // ---------- 配对状态持久化：保存到服务端会话，刷新或重新进入时恢复 ----------
+  function postJson(url, payload) {
+    return csrfFetch(url, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(payload)
+    }).then(function (resp) {
+      return resp.ok ? resp.json() : resp.json().then(function (data) {
+        throw new Error((data && data.error) || "请求失败");
+      });
+    });
+  }
+
+  function serializeState() {
+    return {
+      version: 1,
+      groupId: selectedGroupId(),
+      batchId: selectedBatchId(),
+      paired: paired,
+      stage: stageLock,
+      agentRounds: agentRounds,
+      files: cards.map(function (card) {
+        return {
+          id: card._fileId,
+          kind: kindOf(card),
+          amount: value(card, "amount"),
+          orderNo: value(card, "order_no"),
+          merchantNo: value(card, "merchant_no"),
+          invoiceNo: value(card, "invoice_no"),
+          remarkOrderNo: value(card, "remark_order_no"),
+          itemsSummary: value(card, "items_summary"),
+          ocr: card._ocr && Object.keys(card._ocr).length ? card._ocr : null,
+          kindCorrectedFrom: card._kindCorrectedFrom || "",
+          orderNoRepaired: !!card._orderNoRepaired,
+          reviewReason: card._reviewReason || "",
+          reviewed: reviewed.has(card._fileId)
+        };
+      }),
+      groups: groups.map(function (group) {
+        return {
+          members: group.members.map(function (card) { return card._fileId; }),
+          solo: !!group.solo,
+          title: group.title || "",
+          categoryId: group.categoryId || "",
+          actual: group.actual === undefined ? "" : group.actual,
+          invoice: group.invoice === undefined ? "" : group.invoice,
+          payerLabel: group.payerLabel || "",
+          payerName: group.payerName || "",
+          payerUserId: group.payerUserId || ""
+        };
+      }),
+      pending: pendingGroups.map(function (members) {
+        return members.map(function (card) { return card._fileId; });
+      }),
+      unmatched: unmatched.map(function (entry) {
+        return {
+          id: entry.card ? entry.card._fileId : "",
+          reason: entry.reason || "",
+          suggest: entry.suggest ? entry.suggest.members.map(function (card) {
+            return card._fileId;
+          }) : []
+        };
+      }),
+      duplicates: duplicateGroups.map(function (group) {
+        return {
+          members: group.members.map(function (card) { return card._fileId; }),
+          evidence: group.evidence || []
+        };
+      })
+    };
+  }
+
+  var stateTimer = null;
+  function scheduleSaveState() {
+    if (!sessionId) return;
+    clearTimeout(stateTimer);
+    stateTimer = setTimeout(function () {
+      if (!sessionId) return;
+      postJson(stateUrl, {session_id: sessionId, state: serializeState()}).catch(function () {});
+    }, 800);
+  }
+
+  function stagedFileUrl(fileId) {
+    return fileUrl + "?session_id=" + encodeURIComponent(sessionId)
+      + "&file_id=" + encodeURIComponent(fileId);
+  }
+
+  // 恢复：按服务端会话文件清单重建卡片，再回填保存的字段与配对结构。
+  // 报告核对状态不恢复，恢复后必须重新核对配对报告。
+  function restoreFrom(payload) {
+    sessionId = payload.session_id;
+    var state = payload.state || {};
+    var fileStates = {};
+    (state.files || []).forEach(function (entry) { fileStates[entry.id] = entry; });
+    // 会话清单按随机 file id 排序，卡片顺序按快照的上传顺序重建，
+    // 快照外的文件（保存失败或多标签页追加）排在其后
+    var orderedFiles = [];
+    var listed = {};
+    var filesById = {};
+    payload.files.forEach(function (file) { filesById[file.id] = file; });
+    (state.files || []).forEach(function (entry) {
+      if (filesById[entry.id]) {
+        orderedFiles.push(filesById[entry.id]);
+        listed[entry.id] = true;
+      }
+    });
+    payload.files.forEach(function (file) {
+      if (!listed[file.id]) orderedFiles.push(file);
+    });
+    orderedFiles.forEach(function (file) {
+      var card = makeCard({name: file.name}, file.id, stagedFileUrl(file.id));
+      var entry = fileStates[file.id];
+      if (!entry) {
+        // 快照里没有这张文件（暂存后保存前关页或保存失败）：不在“识别中”假挂
+        status(card, "已恢复，可手动改类型填写或删除", "warn");
+        return;
+      }
+      if (entry.kind && FIELD_DEFS[entry.kind]) {
+        card.querySelector('[data-role="kind"]').value = entry.kind;
+        renderKindFields(card, entry.kind);
+      }
+      setValue(card, "amount", entry.amount || "");
+      setValue(card, "order_no", entry.orderNo || "");
+      setValue(card, "merchant_no", entry.merchantNo || "");
+      setValue(card, "invoice_no", entry.invoiceNo || "");
+      setValue(card, "remark_order_no", entry.remarkOrderNo || "");
+      setValue(card, "items_summary", entry.itemsSummary || "");
+      card._ocr = entry.ocr || {};
+      card._kindCorrectedFrom = entry.kindCorrectedFrom || "";
+      card._orderNoRepaired = !!entry.orderNoRepaired;
+      card._reviewReason = entry.reviewReason || "";
+      renderCardReview(card);
+      if (entry.reviewed) reviewed.add(file.id);
+      var kind = kindOf(card);
+      status(card, kind === "unknown" ? "已恢复，可手动改类型填写或删除" : "已识别（恢复）",
+        kind === "unknown" ? "warn" : "ok");
+    });
+    var byFileId = {};
+    cards.forEach(function (card) { byFileId[card._fileId] = card; });
+    function membersOf(ids) {
+      return (ids || []).map(function (id) { return byFileId[id]; }).filter(Boolean);
+    }
+    groups = (state.groups || []).map(function (entry) {
+      var group = newGroup(membersOf(entry.members), null, entry.solo);
+      group.title = entry.title || group.title;
+      group.categoryId = entry.categoryId || "";
+      group.actual = entry.actual === undefined ? group.actual : entry.actual;
+      group.invoice = entry.invoice === undefined ? group.invoice : entry.invoice;
+      group.payerLabel = entry.payerLabel || "";
+      // 空串是用户清空的付款人，保留空让服务端校验拦住，不静默回填默认付款人
+      group.payerName = entry.payerName === undefined
+        ? (entry.payerLabel || DEFAULT_PAYER_NAME) : entry.payerName;
+      group.payerUserId = entry.payerUserId || "";
+      return group;
+    }).filter(function (group) { return group.members.length; });
+    pendingGroups = (state.pending || []).map(membersOf)
+      .filter(function (members) { return members.length; });
+    unmatched = (state.unmatched || []).map(function (entry) {
+      var card = byFileId[entry.id];
+      return card ? {card: card, reason: entry.reason || ""} : null;
+    }).filter(Boolean);
+    // 归属建议随会话恢复：暂存文件已不在会话时丢弃，渲染时按附件类型再校验目标组
+    (state.unmatched || []).forEach(function (entry) {
+      if (!entry.suggest || !entry.suggest.length) return;
+      var members = entry.suggest.map(function (id) { return byFileId[id]; }).filter(Boolean);
+      var card = byFileId[entry.id];
+      var row = unmatched.filter(function (item) { return item.card === card; })[0];
+      var target = row && members.length === entry.suggest.length
+        ? attachTarget(members, card) : null;
+      if (target) row.suggest = target;
+    });
+    duplicateGroups = (state.duplicates || []).map(function (entry) {
+      return {members: membersOf(entry.members), evidence: entry.evidence || []};
+    }).filter(function (group) { return group.members.length > 1; });
+    paired = !!state.paired;
+    stageLock = STEP_ORDER.indexOf(state.stage) >= 0 && STEP_ORDER.indexOf(state.stage) < 3
+      ? state.stage : "";
+    agentRounds = state.agentRounds || 0;
+    if (paired) {
+      document.getElementById("pair-result").hidden = false;
+      document.getElementById("pair-entry").hidden = true;
+      refreshSummary();
+      renderGroups();
+      applyAmountOverrides(state.groups || []);
+      logLine("已恢复未提交的配对会话（" + cards.length + " 张文件），请核对配对报告后提交", true, {stage: "其他"});
+    } else {
+      refreshSummary();
+      logLine("已恢复暂存会话（" + cards.length + " 张文件），继续识别或配对", true, {stage: "其他"});
+    }
+    var savedGroup = state.groupId ? String(state.groupId) : "";
+    var savedBatch = state.batchId ? String(state.batchId) : "";
+    function restoreBatchSelection() {
+      // 组与批次下拉重建后回到会话快照的目标，不在候选里则保留页面默认目标
+      var restored = false;
+      if (savedBatch && batchTarget && batchTarget.querySelector('option[value="' + savedBatch + '"]')) {
+        batchTarget.value = savedBatch;
+        restored = true;
+      }
+      renderSubmit();
+      showTargetMismatch(payload.target, restored);
+    }
+    if (savedGroup && batchGroupSelect && batchGroupSelect.value !== savedGroup
+      && batchGroupSelect.querySelector('option[value="' + savedGroup + '"]')) {
+      batchGroupSelect.value = savedGroup;
+      loadGroupInfo(savedGroup)
+        .then(restoreBatchSelection)
+        .catch(function () { showError("获取该组批次失败，请重试"); });
+    } else {
+      restoreBatchSelection();
+    }
+  }
+
+  // renderGroups 按成员合计重算实付款与发票金额，手改值在重算后回写。
+  // 恢复（restoreFrom）与切组（applyGroupInfo）两处复用
+  function applyAmountOverrides(saved) {
+    var groupCards = document.querySelectorAll("#group-list .group-card");
+    saved.forEach(function (entry, i) {
+      var group = groups[i];
+      var card = groupCards[i];
+      if (!group || !card) return;
+      var inputs = card.querySelectorAll(".group-fields input[type=number]");
+      if (entry.actual !== undefined && entry.actual !== "") {
+        group.actual = entry.actual;
+        if (inputs[0]) inputs[0].value = entry.actual;
+      }
+      if (entry.invoice !== undefined && entry.invoice !== "") {
+        group.invoice = entry.invoice;
+        if (inputs[1]) inputs[1].value = entry.invoice;
+      }
+    });
+  }
+
+  function renderLog() {
+    var box = document.getElementById("ai-log");
+    if (!box) return;
+    box.innerHTML = "";
+    var visible = logWarnOnly
+      ? logEntries.filter(function (entry) { return entry.warn; })
+      : logEntries;
+    if (!visible.length) {
+      var note = document.createElement("p");
+      note.className = "ai-log-empty-note";
+      note.textContent = logEntries.length
+        ? "没有错误或存疑记录。"
+        : (logWarnOnly ? "没有错误或存疑记录。" : "等待上传文件…");
+      box.appendChild(note);
+      return;
+    }
+    LOG_STAGE_ORDER.forEach(function (stage) {
+      var lines = visible.filter(function (entry) { return entry.stage === stage; });
+      if (!lines.length) return;
+      var group = document.createElement("details");
+      group.className = "ai-log-stage";
+      group.open = true;
+      var summary = document.createElement("summary");
+      summary.textContent = stage + "（" + lines.length + " 条）";
+      group.appendChild(summary);
+      var list = document.createElement("ul");
+      lines.forEach(function (entry) {
+        var li = document.createElement("li");
+        if (entry.head) li.className = "ai-log-head";
+        if (entry.warn) li.className += " ai-log-warn";
+        li.textContent = entry.text;
+        list.appendChild(li);
+      });
+      group.appendChild(list);
+      box.appendChild(group);
+    });
+  }
+
+  // opts.stage 归入哪个阶段，opts.warn 标成错误或存疑。head 仍是阶段头。
+  // 阶段不在白名单里时归到“其他”，否则整条不渲染。
+  function logLine(text, head, opts) {
+    var options = opts || {};
+    var stage = options.stage || "其他";
+    if (LOG_STAGE_ORDER.indexOf(stage) < 0) stage = "其他";
+    logEntries.unshift({
+      text: text,
+      head: !!head,
+      stage: stage,
+      warn: !!options.warn
+    });
+    if (logEntries.length > LOG_LIMIT) logEntries.length = LOG_LIMIT;
+    renderLog();
+  }
+
+  function showZoom(card) {
+    if (!window.zoomPreview) return;
+    window.zoomPreview.open(function (body) {
+      fillPreview(body, card._url, card._file.name);
+    }, {sourceUrl: card._url});
+  }
+
+  function value(card, role) {
+    var el = card.querySelector('[data-role="' + role + '"]');
+    return el ? el.value.trim() : "";
+  }
+  function setValue(card, role, raw) {
+    var el = card.querySelector('[data-role="' + role + '"]');
+    if (el) el.value = raw;
+  }
+  function number(card) {
+    var raw = value(card, "amount");
+    if (!raw) return null;
+    var parsed = parseFloat(raw);
+    return isNaN(parsed) ? null : parsed;
+  }
+  function kindOf(card) { return card.querySelector('[data-role="kind"]').value; }
+  // 卡片按类型渲染字段，没有该字段输入框时（如证明材料没有单号框）取识别结果兜底：
+  // 带支付单号的证明材料据此进入配对智能体的重读，纠正误判的类型。
+  // 有输入框的类型只认用户可见的值，清空后不被识别结果悄悄填回。
+  function fieldValue(card, role) {
+    var el = card.querySelector('[data-role="' + role + '"]');
+    if (el) return el.value.trim();
+    var raw = card._ocr && card._ocr[role];
+    return typeof raw === "string" ? raw.trim() : "";
+  }
+  function round2(n) { return Math.round(n * 100) / 100; }
+  function status(card, text, state) {
+    var el = card.querySelector(".attach-status");
+    el.textContent = text;
+    el.className = "attach-status" + (state ? " " + state : "");
+  }
+  // 卡片提示行：改判来源与存疑原因只来自自动判类型的识别结果，手动指定类型时响应不带
+  function setCardReview(card, result) {
+    card._kindCorrectedFrom = result && result.kind_corrected_from ? result.kind_corrected_from : "";
+    card._orderNoRepaired = !!(result && result.order_no_repaired);
+    card._reviewReason = result && result.needs_review && result.review_reason
+      ? result.review_reason : "";
+    renderCardReview(card);
+  }
+  function renderCardReview(card) {
+    var el = card.querySelector(".attach-review");
+    if (!el) return;
+    el.hidden = !card._reviewReason;
+    el.textContent = card._reviewReason || "";
+  }
+  function showError(text) {
+    // 报错同时进流程日志并标成错误，便于在长日志里按“只看错误与存疑”回看
+    logLine(text, true, {stage: "其他", warn: true});
+    var box = document.getElementById("batch-error");
+    if (!box) {
+      // 未配置识别服务的页面没有报错框，日志是唯一的报错去处
+      return;
+    }
+    box.textContent = text;
+    box.hidden = false;
+    // 报错框在页面上部，提交按钮在下方，滚动到可见处避免用户看不到原因
+    box.scrollIntoView({behavior: "smooth", block: "center"});
+  }
+
+  // 跳到分区或组卡片并短暂描边，用于待处理项与核对状态的定位
+  function focusBlock(el) {
+    if (!el || el.hidden) return;
+    el.scrollIntoView({behavior: "smooth", block: "center"});
+    el.classList.add("attention");
+    setTimeout(function () { el.classList.remove("attention"); }, 1600);
+  }
+
+  // fileLike 是 File（本次上传）或 {name}（会话恢复，无本地文件对象，重识别走暂存会话）
+  function makeCard(fileLike, fileId, url) {
+    var card = document.getElementById("file-card-template").content.firstElementChild.cloneNode(true);
+    card._index = nextCardIndex++;
+    card._file = fileLike;
+    card._fileId = fileId;
+    card._url = url;
+    card._ocr = {};
+    card._kindCorrectedFrom = "";
+    card._orderNoRepaired = false;
+    card._reviewReason = "";
+    card.querySelector(".attach-name").textContent = fileLike.name;
+    var preview = card.querySelector(".attach-preview");
+    fillPreview(preview, card._url, fileLike.name);
+    renderKindFields(card, "unknown");
+    card.querySelector('[data-role="kind"]').addEventListener("change", function () {
+      switchKind(card, this.value);
+    });
+    card.querySelector('[data-role="amount"]').addEventListener("input", function () { afterCardEdit(); });
+    card.querySelector('[data-action="delete"]').addEventListener("click", function () {
+      deleteCards([card]);
+    });
+    card.querySelector('[data-action="redetect"]').addEventListener("click", function () { redetectCard(card); });
+    status(card, "识别中…");
+    document.getElementById("file-cards").appendChild(card);
+    cards.push(card);
+    return card;
+  }
+
+  function addCard(file, fileId) {
+    return makeCard(file, fileId, URL.createObjectURL(file));
+  }
+
+  // 文件对象 URL 一直服务于缩略图与大图。页面卸载时统一释放（恢复的卡片用会话下发地址，不释放），恢复 bfcache 的页面保留不动
+  window.addEventListener("pagehide", function (event) {
+    if (event.persisted) return;
+    cards.forEach(function (card) {
+      if (card._url && card._url.indexOf("blob:") === 0) URL.revokeObjectURL(card._url);
+    });
+  });
+
+  function renderKindFields(card, kind) {
+    var box = card.querySelector(".attach-fields");
+    box.innerHTML = "";
+    FIELD_DEFS[kind].forEach(function (field) {
+      var label = document.createElement("label");
+      label.className = "attach-field";
+      label.textContent = field.label;
+      var input = document.createElement("input");
+      input.type = "text";
+      input.dataset.role = field.role;
+      input.addEventListener("input", function () { afterCardEdit(); });
+      label.appendChild(input);
+      box.appendChild(label);
+    });
+    card.querySelector(".amount-label").firstChild.textContent = AMOUNT_LABELS[kind];
+    card.querySelector(".amount-label").hidden = kind === "item";  // 实物图不需要金额与单号
+  }
+
+  // 回填识别结果。默认只填空字段（首识、切类型、智能体回写），重读传 overwrite 用非空结果覆盖已填值
+  function applyResult(card, kind, result, overwrite) {
+    if (result && !result._source && result.needs_review) {
+      // PDF 打不开或超限：识别服务带可操作提示的未识别结果，首识、切类型与重读共用这里
+      status(card, "未识别，请按提示处理", "warn");
+      setCardReview(card, result);
+      return;
+    }
+    // 覆盖模式下识别不到的字段保持原值：发票与平台订单截图的商品摘要、手写标注
+    // 只存在 _ocr 里（卡片没有输入框），定向重读的响应从不携带它们
+    var kept = overwrite ? card._ocr : null;
+    card._ocr = result ? Object.assign({}, result) : {};  // 浅拷贝：下面保留旧值不能改写本轮响应
+    if (kept) {
+      if (!card._ocr.items_summary && kept.items_summary) card._ocr.items_summary = kept.items_summary;
+      if (!card._ocr.handwritten_notes && kept.handwritten_notes) card._ocr.handwritten_notes = kept.handwritten_notes;
+    }
+    RESULT_KEYS[kind].forEach(function (pair) {
+      var raw = result ? result[pair[0]] : null;
+      if (raw === null || raw === undefined) return;
+      var text = typeof raw === "number" ? raw.toFixed(2) : String(raw).trim();
+      if (!text) return;
+      var input = card.querySelector('[data-role="' + pair[1] + '"]');
+      if (input && (overwrite || !input.value.trim())) input.value = text;
+    });
+    var summary = card._ocr.items_summary || "";
+    var summaryLabel = kind === "item" ? "内容摘要：" : "商品摘要：";
+    card.querySelector(".attach-summary").textContent =
+      summary && (kind === "invoice" || kind === "order" || kind === "item")
+        ? summaryLabel + summary : "";
+    // 空响应（识别失败）与显式类型的识别结果（不带判定）都不动已有提示，
+    // 只有响应本身带判定时重建，手动改类型的清空由 switchKind 负责
+    if (result && result.needs_review !== undefined) setCardReview(card, result);
+  }
+
+  function settle() {
+    detecting--;
+    if (uploadPhase === "starting") uploadPhase = "";  // 首张识别有结果后换回识别摘要
+    refreshSummary();
+    if (paired) renderGroups();
+    if (inspectOpen) refreshInspectView(false);
+    scheduleSaveState();
+  }
+
+  // 卡片级识别请求进行中：置灰“重新识别”，重复点击不并发发起请求
+  function setCardDetecting(card, on) {
+    card._detecting = on;
+    var button = card.querySelector('[data-action="redetect"]');
+    if (button) button.disabled = on;
+  }
+
+  // 上传后首识：调 batch_detect 判类型并回填。失败停在 unknown，可手动改类型或删除
+  function detectCard(card) {
+    setCardDetecting(card, true);
+    detecting++;
+    return fetch(detectUrl, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {"X-CSRFToken": csrf, "Content-Type": "application/json"},
+      body: JSON.stringify({session_id: sessionId, file_id: card._fileId})
+    })
+      .then(function (resp) { return resp.ok ? resp.json() : {}; })
+      .then(function (result) {
+        result = result || {};
+        if (!result._source && result.needs_review) {
+          // PDF 打不开或超限：提示随卡片展示，流程日志记一行原因
+          logLine(card._file.name + "：" + (result.review_reason || "未能识别"), false, {stage: "识别", warn: true});
+          applyResult(card, "unknown", result);
+          return;
+        }
+        if (!result._source) {
+          status(card, "识别失败，可手动改类型填写或删除", "warn");
+          logLine(card._file.name + "：识别失败，可手动改类型填写或删除", false, {stage: "识别", warn: true});
+          return;
+        }
+        var kind = result.kind && FIELD_DEFS[result.kind] ? result.kind : "unknown";
+        card.querySelector('[data-role="kind"]').value = kind;
+        renderKindFields(card, kind);
+        applyResult(card, kind, result);
+        status(card, "已识别（来源：" + (result._source === "text" ? "文本" : "图像") + "）", "ok");
+        var amount = number(card);
+        logLine(card._file.name + "：" + KIND_LABELS[kind] + (amount !== null ? " ¥" + amount.toFixed(2) : ""),
+          false, {stage: "识别", warn: !!card._reviewReason});
+      })
+      .catch(function () {
+        status(card, "识别失败，可手动改类型填写或删除", "warn");
+        logLine(card._file.name + "：识别失败，可手动改类型填写或删除", false, {stage: "识别", warn: true});
+      })
+      .then(function () { setCardDetecting(card, false); settle(); });
+  }
+
+  // 手动切换类型：本地文件走单条识别端点。恢复的卡片没有本地文件，
+  // 走批量识别端点带 kind 按暂存会话重识别
+  function switchKind(card, kind) {
+    renderKindFields(card, kind);
+    // 手动改类型后改判与存疑提示作废：后续按显式类型的识别结果重建（不带标记）
+    setCardReview(card, null);
+    // 金额框按类型共享，切类型后清空，待重识别回填或手填
+    card.querySelector('[data-role="amount"]').value = "";
+    detecting++;
+    renderReport();
+    status(card, "重新识别中…");
+    var request;
+    if (card._file instanceof File) {
+      var data = new FormData();
+      data.append("file", card._file);
+      data.append("kind", kind);
+      request = fetch(prefillUrl, {
+        method: "POST", body: data, credentials: "same-origin", headers: {"X-CSRFToken": csrf}
+      });
+    } else {
+      request = fetch(detectUrl, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {"X-CSRFToken": csrf, "Content-Type": "application/json"},
+        body: JSON.stringify({session_id: sessionId, file_id: card._fileId, kind: kind})
+      });
+    }
+    request
+      .then(function (resp) { return resp.ok ? resp.json() : {}; })
+      .then(function (result) {
+        result = result || {};
+        applyResult(card, kind, result);
+        if (!result._source) {
+          // 带提示的未识别结果由 applyResult 给出状态与卡片提示
+          status(card, result.needs_review ? "未识别，请按提示处理" : "未识别，请手动填写", "warn");
+          return;
+        }
+        status(card, "已识别（来源：" + (result._source === "text" ? "文本" : "图像") + "）", "ok");
+      })
+      .catch(function () {
+        applyResult(card, kind, {});
+        status(card, "未识别，请手动填写", "warn");
+      })
+      .then(settle);
+  }
+
+  // 显式重读（“重新识别”按钮）：类型未识别按自动判类型重读，类型已选按该类型重读。
+  // 与切类型不同，不预清空字段：非空识别结果覆盖该类型全部字段，识别不到的保持原值
+  function redetectCard(card) {
+    if (card._detecting) return;
+    stageLock = "";
+    setCardDetecting(card, true);
+    var kind = kindOf(card);
+    var explicitKind = kind !== "unknown";  // 点击时的类型，自动判类型分支会改写 kind
+    detecting++;
+    refreshSummary();
+    status(card, "重新识别中…");
+    var request;
+    if (kind !== "unknown" && card._file instanceof File) {
+      var data = new FormData();
+      data.append("file", card._file);
+      data.append("kind", kind);
+      request = fetch(prefillUrl, {
+        method: "POST", body: data, credentials: "same-origin", headers: {"X-CSRFToken": csrf}
+      });
+    } else {
+      var body = {session_id: sessionId, file_id: card._fileId};
+      if (kind !== "unknown") body.kind = kind;
+      request = fetch(detectUrl, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {"X-CSRFToken": csrf, "Content-Type": "application/json"},
+        body: JSON.stringify(body)
+      });
+    }
+    return request
+      .then(function (resp) { return resp.ok ? resp.json() : {}; })
+      .then(function (result) {
+        result = result || {};
+        // 重读期间用户改了类型：响应按点击时的类型回填会写错共用的金额框，丢弃
+        if (kindOf(card) !== kind) return;
+        if (!result._source) {
+          if (result.needs_review) {
+            // PDF 打不开或超限：applyResult 给出状态与卡片提示；普通失败保持 _ocr 原值
+            applyResult(card, kind, result);
+          }
+          status(card, result.needs_review ? "未识别，请按提示处理" : "未识别，请手动填写", "warn");
+          logLine(
+            card._file.name + "：" + (result.needs_review ? (result.review_reason || "未能识别") : "未识别，请手动填写"),
+            false, {stage: "识别", warn: true},
+          );
+          return;
+        }
+        if (kind === "unknown") {
+          kind = result.kind && FIELD_DEFS[result.kind] ? result.kind : "unknown";
+          card.querySelector('[data-role="kind"]').value = kind;
+          renderKindFields(card, kind);
+        }
+        applyResult(card, kind, result, true);
+        // 显式类型重识别的响应不带类型判定：用户确认重读后按服务端给的核对提示更新
+        // （单号被纠正、单号格式不符），没带提示才清掉旧提示
+        if (explicitKind) {
+          setCardReview(card, result.review_reason ? result : null);
+        }
+        status(card, "已识别（来源：" + (result._source === "text" ? "文本" : "图像") + "）", "ok");
+        var amount = number(card);
+        logLine(card._file.name + "：" + KIND_LABELS[kind] + (amount !== null ? " ¥" + amount.toFixed(2) : ""),
+          false, {stage: "识别", warn: !!card._reviewReason});
+      })
+      .catch(function () {
+        status(card, "未识别，请手动填写", "warn");
+        logLine(card._file.name + "：未识别，请手动填写", false, {stage: "识别", warn: true});
+      })
+      .then(function () { setCardDetecting(card, false); settle(); });
+  }
+
+  // 删除暂存文件：服务端删盘成功后才移除卡片，失败保留并提示。
+  // 单张与疑似重复区批量删除共用，删除前统一走确认框。请求逐张串行，
+  // 避免并发读改写会话 meta.json 时互相覆盖哈希移除。
+  var deletingFiles = false;
+  function deleteCards(targets, options) {
+    if (deletingFiles) return Promise.resolve();
+    options = options || {};
+    var list = targets.filter(function (card) { return card && cards.indexOf(card) >= 0; });
+    if (!list.length) return Promise.resolve();
+    var message = options.message || (list.length === 1
+      ? "确定删除《" + list[0]._file.name + "》？删除后文件从本次配对会话移除，无法恢复。"
+      : "确定删除这 " + list.length + " 个文件？删除后文件从本次配对会话移除，无法恢复。");
+    return confirmDialog({
+      title: "删除文件",
+      message: message,
+      confirmLabel: "删除",
+      danger: true
+    }).then(function (confirmed) {
+      if (!confirmed) return;
+      deletingFiles = true;
+      var failures = [];
+      return list.reduce(function (chain, card) {
+        return chain.then(function () {
+          return deleteStagedFile(card).then(function () {
+            removeCard(card);
+          }).catch(function (error) {
+            var text = (error && error.message) || "删除失败，请重试";
+            failures.push(text);
+            status(card, text, "warn");
+          });
+        });
+      }, Promise.resolve()).then(function () {
+        deletingFiles = false;
+        refreshSummary();
+        if (paired) renderGroups();
+        if (inspectOpen) refreshInspectView(true);
+        scheduleSaveState();
+        if (failures.length) {
+          if (inspectOpen) inspectProgressEl.textContent = "删除失败：" + failures[0];
+          else showError(failures[0]);
+        }
+      });
+    });
+  }
+
+  function deleteStagedFile(card) {
+    if (!sessionId) return Promise.reject(new Error("配对会话已过期，请刷新页面"));
+    return postJson(deleteUrl, {session_id: sessionId, file_id: card._fileId});
+  }
+
+  function removeCard(card) {
+    var index = cards.indexOf(card);
+    if (index >= 0) cards.splice(index, 1);
+    groups = groups.filter(function (group) {
+      group.members = group.members.filter(function (member) { return member !== card; });
+      return group.members.length;
+    });
+    pendingGroups = pendingGroups.map(function (members) {
+      return members.filter(function (member) { return member !== card; });
+    }).filter(function (members) { return members.length; });
+    unmatched = unmatched.filter(function (entry) { return entry.card !== card; });
+    duplicateGroups = duplicateGroups.map(function (group) {
+      return {
+        members: group.members.filter(function (member) { return member !== card; }),
+        evidence: group.evidence || []
+      };
+    }).filter(function (group) { return group.members.length > 1; });
+    reviewed.delete(card._fileId);
+    if (card._url && card._url.indexOf("blob:") === 0) URL.revokeObjectURL(card._url);
+    card.remove();
+  }
+
+  function afterCardEdit() {
+    refreshSummary();
+    if (paired) renderGroups();
+    if (paired) scheduleGroupCheck();
+    scheduleSaveState();
+  }
+
+  function refreshSummary() {
+    var box = document.getElementById("batch-summary");
+    var text;
+    var state = "";
+    if (uploadPhase === "uploading") {
+      text = "正在上传 " + uploadCount + " 个文件";
+      if (uploadTotal > 0) {
+        var pct = Math.min(100, Math.floor(uploadLoaded / uploadTotal * 100));
+        text += "，已上传 " + pct + "%";
+        // 字节发完到服务端暂存结束之间没有新事件，补充说明避免看起来停在 100%
+        if (pct >= 100) text += "，等待服务器暂存…";
+      } else {
+        text += "…";
+      }
+      state = " uploading";
+    } else if (uploadPhase === "starting") {
+      text = "已上传 " + uploadCount + " 个文件，开始识别…";
+    } else if (!cards.length) {
+      text = "尚未上传文件";
+    } else {
+      var ok = cards.filter(function (card) {
+        return card.querySelector(".attach-status").classList.contains("ok");
+      }).length;
+      text = "共 " + cards.length + " 张，已识别 " + ok + " 张";
+      if (detecting) text += "，识别中…";
+      if (!(detecting || ok)) state = " warn";
+    }
+    box.textContent = text;
+    box.className = "ai-summary" + state;
+    document.getElementById("pair-entry").hidden = paired || !cards.length || detecting > 0 || queueActive;
+    document.getElementById("pair-repair-hint").hidden = !pairDiscarded;
+    if (paired) renderReport();
+    updateBatchSteps();
+    renderFileCards();
+  }
+
+  // 配对完成后文件卡片区收起为一行汇总，用户展开后保持展开。
+  // 配对请求或智能体补配进行中始终展开，便于改类型与删除
+  function renderFileCards() {
+    var grid = document.getElementById("file-cards");
+    var toggle = document.getElementById("file-cards-toggle");
+    var collapsible = paired && reportAvailable() && cards.length > 0;
+    var showCards = !collapsible || fileCardsOpen;
+    grid.hidden = !showCards;
+    toggle.hidden = !collapsible;
+    if (!collapsible) return;
+    toggle.setAttribute("aria-expanded", showCards ? "true" : "false");
+    toggle.textContent = showCards ? "收起文件卡片" : "展开文件卡片";
+  }
+
+  document.getElementById("file-cards-toggle").addEventListener("click", function () {
+    fileCardsOpen = !fileCardsOpen;
+    renderFileCards();
+  });
+
+  // 窄屏提交栏高度随换行变化，AI 助手入口按实测高度避让
+  window.addEventListener("resize", function () {
+    var bar = document.getElementById("batch-bar");
+    if (bar && document.body.classList.contains("batch-bar-open")) {
+      document.body.style.setProperty("--batch-bar-h", bar.offsetHeight + "px");
+    }
+  });
+
+  // 上传、识别、配对、核对、提交按现有页面状态推进，回退时用 stageLock 压住派生结果
+  var STEP_ORDER = ["upload", "detect", "pair", "review", "submit"];
+  function currentStep() {
+    if (stageLock) return stageLock;
+    if (!cards.length) return "upload";
+    if (uploadPhase || detecting || queueActive) return "detect";
+    if (!paired || agentRunning) return "pair";
+    if (!reportConfirmed) return "review";
+    return "submit";
+  }
+
+  // 步骤可用性与原因：点击前就能看到，不靠点击后的报错。
+  // 返回空串表示可用，否则是不能点的理由。
+  function stepBlockReason(name, current) {
+    var busy = agentRunning || pairRunning || detecting || queueActive;
+    var index = STEP_ORDER.indexOf(name);
+    if (index > 2) {
+      // 核对与提交只在配对完成后有内容可看
+      if (!paired) return "配对完成后才能核对";
+      if (agentRunning) return "配对智能体仍在处理，结束后才能核对";
+      return "";
+    }
+    if (busy && (paired || index < current)) {
+      return "文件仍在识别或配对，结束后才能返回前面的步骤";
+    }
+    return "";
+  }
+
+  var STEP_NAMES = {upload: "上传", detect: "识别", pair: "配对", review: "核对", submit: "提交"};
+
+  function updateBatchSteps() {
+    var step = currentStep();
+    var currentIndex = STEP_ORDER.indexOf(step);
+    var blocked = [];
+    STEP_ORDER.forEach(function (name, index) {
+      var link = document.querySelector('#batch-steps [data-step="' + name + '"]');
+      if (!link) return;
+      var current = name === step;
+      link.classList.toggle("current", current);
+      if (current) link.setAttribute("aria-current", "step");
+      else link.removeAttribute("aria-current");
+      // 已完成：当前步骤之前的步骤
+      var done = index < currentIndex;
+      link.classList.toggle("done", done);
+      var badge = link.querySelector(".step-no");
+      if (badge) badge.textContent = done ? "✓" : String(index + 1);
+      var reason = stepBlockReason(name, currentIndex);
+      if (reason) {
+        link.setAttribute("aria-disabled", "true");
+        link.title = reason;
+        blocked.push(STEP_NAMES[name] + "：" + reason);
+      } else {
+        link.removeAttribute("aria-disabled");
+        link.removeAttribute("title");
+      }
+    });
+    // title 在触屏上不显示，原因另起一行常驻，未点也能看到
+    var note = document.getElementById("batch-steps-note");
+    if (note) {
+      note.textContent = blocked.length ? "暂不可用：" + blocked.join("，") : "";
+      note.hidden = !blocked.length;
+    }
+  }
+
+  // 回退后写进 AI 流程日志的提示，只在实际丢弃分组时输出
+  var STEP_HINTS = {
+    upload: "已回到上传步骤：文件卡片已展开，可继续选择文件，新增文件后需要重新配对",
+    detect: "已回到识别步骤：文件卡片已展开，可单张或全部重新识别，改完需要重新配对",
+    pair: "已回到配对步骤：点开始配对按当前文件重新配对，之前的分组调整不再保留"
+  };
+
+  // 回退到配对及更早的步骤：丢弃服务端配对结果与页面上的分组调整，保留卡片与已识别的字段。
+  // 未配对状态写回会话快照，刷新后不会回到回退前的步骤。
+  function rollbackTo(step) {
+    if (paired) pairDiscarded = true;
+    paired = false;
+    agentRunning = false;
+    agentRounds = 0;
+    groups = [];
+    pendingGroups = [];
+    unmatched = [];
+    duplicateGroups = [];
+    reportConfirmed = false;
+    reportEverConfirmed = false;
+    reportFingerprint = "";
+    document.getElementById("pair-result").hidden = true;
+    document.getElementById("agent-entry").hidden = true;
+    document.body.classList.remove("batch-bar-open");
+    fileCardsOpen = true;
+    stageLock = step;
+    refreshSummary();
+    scheduleSaveState();
+  }
+
+  // 流程条：回到上传、识别、配对时按阶段复位，核对与提交只在配对完成后定位
+  function goToStep(step, href) {
+    var current = STEP_ORDER.indexOf(currentStep());
+    var wanted = STEP_ORDER.indexOf(step);
+    if (wanted < 0) return;
+    // 流程条上已标为不可用的步骤不再响应，点击前就能看到原因
+    var reason = stepBlockReason(step, current);
+    if (reason) return;
+    if (wanted > 2) {
+      var forward = document.querySelector(href);
+      if (forward && !forward.hidden) forward.scrollIntoView({behavior: "smooth", block: "start"});
+      return;
+    }
+    if (paired || wanted !== current) {
+      var droppedGrouping = paired;
+      rollbackTo(step);
+      if (droppedGrouping) logLine(STEP_HINTS[step], true, {stage: "配对"});
+    }
+    var target = document.querySelector(href);
+    if (target && !target.hidden) target.scrollIntoView({behavior: "smooth", block: "start"});
+  }
+
+  document.querySelectorAll("#batch-steps a[data-step]").forEach(function (link) {
+    link.addEventListener("click", function (event) {
+      event.preventDefault();
+      goToStep(this.getAttribute("data-step"), this.getAttribute("href"));
+    });
+  });
+
+  // 回到识别后整批重读：复用单卡重识别的覆盖语义，按固定并发跑完再放开配对
+  document.getElementById("redetect-all-button").addEventListener("click", function () {
+    if (queueActive || detecting) return;
+    var targets = cards.filter(function (card) { return !card._detecting; });
+    if (!targets.length) return;
+    stageLock = "";
+    queueActive = true;
+    uploadInput.disabled = true;
+    refreshSummary();
+    logLine("重新识别全部文件：" + targets.length + " 张，已填写的字段会按识别结果覆盖", true, {stage: "识别"});
+    runPool(targets, redetectCard).then(finishRedetect, finishRedetect);
+    function finishRedetect() {
+      queueActive = false;
+      uploadInput.disabled = false;
+      logLine("重新识别结束", true, {stage: "识别"});
+      refreshSummary();
+    }
+  });
+
+  // 固定 DETECT_CONCURRENCY 个 worker 从同一队列取卡片，全部结束后才放开配对。
+  // 单张异常也让该 worker 继续取下一张，避免 Promise.all 提前结束
+  function runPool(items, task) {
+    var queue = items.slice();
+    function worker() {
+      var item = queue.shift();
+      if (!item) return Promise.resolve();
+      return Promise.resolve(task(item)).then(worker, worker);
+    }
+    var workers = [];
+    for (var i = 0; i < DETECT_CONCURRENCY; i++) workers.push(worker());
+    return Promise.all(workers);
+  }
+
+  // 暂存上传用 XHR：fetch 不提供上传进度事件，大选择时页面无从显示等待状态
+  function stageFiles(data) {
+    return new Promise(function (resolve, reject) {
+      var xhr = new XMLHttpRequest();
+      xhr.open("POST", stageUrl);
+      xhr.setRequestHeader("X-CSRFToken", csrf);
+      xhr.upload.addEventListener("progress", function (event) {
+        if (!event.lengthComputable) return;  // 拿不到总字节时保持不定进度文案
+        uploadTotal = event.total;
+        uploadLoaded = event.loaded;
+        refreshSummary();
+      });
+      xhr.addEventListener("load", function () {
+        var payload = null;
+        try { payload = JSON.parse(xhr.responseText); } catch (err) {}
+        if (xhr.status >= 200 && xhr.status < 300 && payload && Array.isArray(payload.files)) {
+          resolve(payload);
+          return;
+        }
+        if (xhr.status === 413) {
+          reject(new Error("上传内容超过服务器限制，请减少文件或分批上传"));
+          return;
+        }
+        // 2xx 但不是预期 JSON（如登录失效被重定向到登录页）也按失败处理，不把异常文案抛给用户
+        reject(new Error((payload && payload.error) || "文件上传失败，请重试"));
+      });
+      xhr.addEventListener("error", function () { reject(new Error("文件上传失败，请重试")); });
+      xhr.send(data);
+    });
+  }
+
+  uploadInput.addEventListener("change", function () {
+    var files = Array.prototype.slice.call(uploadInput.files, 0);
+    if (!files.length) return;
+    uploadInput.value = "";  // 允许再次追加同名文件
+    if (files.length > MAX_FILES) {
+      showError("一次最多上传 " + MAX_FILES + " 个文件，请减少选择或分批上传");
+      return;
+    }
+    if (queueActive || pairRunning || agentRunning || detecting) {
+      showError("文件仍在识别或配对，请等当前处理结束后再追加文件。");
+      return;
+    }
+    stageLock = "";
+    uploadInput.disabled = true;
+    queueActive = true;
+    uploadPhase = "uploading";
+    uploadCount = files.length;
+    uploadLoaded = 0;
+    uploadTotal = 0;
+    refreshSummary();
+    // 先整体暂存到配对会话（ADR-0008），再按固定并发识别；已有会话时追加，
+    // 让分多次选择的文件共用一个会话，提交与重读才解析得到全部 file_id
+    var data = new FormData();
+    files.forEach(function (file) { data.append("files", file, file.name); });
+    if (sessionId) data.append("session_id", sessionId);
+    stageFiles(data)
+      .then(function (result) {
+        sessionId = result.session_id;
+        // 已配对后再追加：新增文件不在旧分组里，丢弃旧分组回到配对步骤，识别完整批重配
+        if (paired) {
+          rollbackTo("detect");
+          logLine("追加文件后需重新配对；之前的分组调整不再保留", true, {stage: "上传"});
+        }
+        logLine("已上传 " + result.files.length + " 个文件，开始识别", true, {stage: "上传"});
+        var queue = files.map(function (file, i) { return addCard(file, result.files[i].id); });
+        uploadPhase = "starting";
+        uploadCount = result.files.length;
+        scheduleSaveState();  // 暂存成功即保存，识别完成前刷新也能恢复文件清单
+        refreshSummary();
+        function finish() {
+          queueActive = false;  // 整批识别完才放开配对，避免卡片间瞬时窗口提前触发
+          uploadInput.disabled = false;
+          stageLock = "";  // 追加复位后按当前卡片状态推导步骤，识别结束回到配对
+          refreshSummary();
+        }
+        runPool(queue, detectCard).then(finish, finish);
+      })
+      .catch(function (err) {
+        queueActive = false;
+        uploadInput.disabled = false;
+        uploadPhase = "";
+        showError(err && err.message ? err.message : "文件上传失败，请重试");
+        refreshSummary();
+      });
+  });
+
+  function recordOf(card) {
+    return {
+      id: card._index,
+      file_id: card._fileId,
+      kind: kindOf(card),
+      amount: number(card),
+      order_no: fieldValue(card, "order_no"),
+      merchant_no: fieldValue(card, "merchant_no"),
+      invoice_no: value(card, "invoice_no"),
+      remark_order_no: value(card, "remark_order_no"),
+      kind_corrected_from: card._kindCorrectedFrom || "",
+      order_no_repaired: !!card._orderNoRepaired,
+      handwritten_notes: (card._ocr && card._ocr.handwritten_notes) || "",
+      filename: card._file.name,
+      items_summary: kindOf(card) === "item" ? value(card, "items_summary")
+        : ((card._ocr && card._ocr.items_summary) || ""),
+      invoice_date: (card._ocr && card._ocr.invoice_date) || "",
+      travel_date: (card._ocr && card._ocr.travel_date) || "",
+      paid_on: (card._ocr && card._ocr.paid_on) || "",
+      departure: (card._ocr && card._ocr.departure) || "",
+      destination: (card._ocr && card._ocr.destination) || ""
+    };
+  }
+
+  document.getElementById("pair-button").addEventListener("click", function () {
+    var button = this;
+    var active = cards.slice();
+    if (!active.length) return;
+    button.disabled = true;
+    button.textContent = "配对中…";
+    pairRunning = true;
+    fetch(pairUrl, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {"X-CSRFToken": csrf, "Content-Type": "application/json"},
+      body: JSON.stringify({session_id: sessionId, records: active.map(recordOf)})
+    })
+      .then(function (resp) { return resp.ok ? resp.json() : Promise.reject(resp); })
+      .then(function (data) {
+        var agentMore = !!(data && data.agent_more);
+        buildState(data || {});
+        if (agentMore) agentRunning = true;
+        renderGroups();
+        logLine("规则配对：成组 " + groups.length + "，待确认 " + pendingGroups.length
+          + "，缺支付侧 " + soloCount() + "，未配对 " + unmatched.length, true, {stage: "配对"});
+        if (agentMore) runAgentRounds();
+        else document.getElementById("pair-result").scrollIntoView({behavior: "smooth"});
+      })
+      .catch(function () { showError("配对请求失败，请重试"); })
+      .then(function () {
+        pairRunning = false;
+        button.disabled = false;
+        button.textContent = "开始配对";
+      });
+  });
+
+  function soloCount() {
+    return groups.filter(isSolo).length;
+  }
+
+  // 把服务端合并后的记录写回卡片（智能体重读修正的字段）
+  function applyRecords(records) {
+    var byIndex = {};
+    cards.forEach(function (card) { byIndex[card._index] = card; });
+    (records || []).forEach(function (record) {
+      var card = byIndex[record.id];
+      if (!card) return;
+      var kind = record.kind && FIELD_DEFS[record.kind] ? record.kind : "unknown";
+      if (kind !== kindOf(card)) setCardReview(card, null);  // 类型变了，旧提示不再适用
+      card.querySelector('[data-role="kind"]').value = kind;
+      renderKindFields(card, kind);
+      card._ocr = card._ocr || {};
+      if (record.handwritten_notes) card._ocr.handwritten_notes = record.handwritten_notes;
+      if (record.items_summary) card._ocr.items_summary = record.items_summary;
+      ["invoice_date", "travel_date", "paid_on", "departure", "destination"].forEach(function (key) {
+        if (record[key]) card._ocr[key] = record[key];
+      });
+      [["amount", "amount"], ["order_no", "order_no"], ["merchant_no", "merchant_no"],
+       ["invoice_no", "invoice_no"], ["remark_order_no", "remark_order_no"],
+       ["items_summary", "items_summary"]].forEach(function (pair) {
+        var input = card.querySelector('[data-role="' + pair[1] + '"]');
+        if (input && record[pair[0]] !== null && record[pair[0]] !== undefined) {
+          input.value = typeof record[pair[0]] === "number" ? record[pair[0]].toFixed(2) : record[pair[0]];
+        }
+      });
+      // 重读结果带回存疑标记时按它重建提示，未重读的文件保留原提示
+      if (record.needs_review !== undefined) {
+        setCardReview(card, record.needs_review
+          ? {
+            needs_review: true,
+            review_reason: record.review_reason || "",
+            kind_corrected_from: record.kind_corrected_from || "",
+            order_no_repaired: !!record.order_no_repaired
+          }
+          : null);
+      }
+    });
+  }
+
+  // 智能体分轮循环（ADR-0008）：每轮一个请求，逐轮渲染动作。轮次上限由服务端下发
+  function runAgentRounds() {
+    agentRunning = true;
+    renderReport();
+    document.getElementById("agent-entry").hidden = false;
+    var button = document.getElementById("agent-button");
+    button.disabled = true;
+    button.textContent = "智能体补配中（第 " + (agentRounds + 1) + " 轮）…";
+    fetch(agentRoundUrl, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {"X-CSRFToken": csrf, "Content-Type": "application/json"},
+      body: JSON.stringify({session_id: sessionId, records: activeRecords()})
+    })
+      .then(function (resp) { return resp.ok ? resp.json() : Promise.reject(resp); })
+      .then(function (data) {
+        agentRounds++;
+        (data.actions || []).forEach(function (action) {
+          // 动作文案里的“未改善”“保持原值”属于智能体没读出来的记录，按存疑高亮
+          var text = action.text || "";
+          logLine("第 " + agentRounds + " 轮 · " + action.file + "：" + text, false,
+            {stage: "智能体", warn: /未改善|保持原值|失败|不符/.test(text)});
+        });
+        applyRecords(data.records);
+        buildState(data || {});
+        renderGroups();
+        if (data.done || agentRounds >= (data.max_rounds || 1)) {
+          logLine("智能体结束：成组 " + groups.length + "，待确认 " + pendingGroups.length
+            + "，缺支付侧 " + soloCount() + "，未配对 " + unmatched.length, true, {stage: "智能体"});
+          agentRunning = false;
+          renderReport();
+          button.textContent = "智能体补配";
+          button.disabled = true;
+        } else {
+          runAgentRounds();  // 还有未决记录且本轮有改善，继续下一轮
+        }
+      })
+      .catch(function () {
+        logLine("智能体请求失败，可点按钮重试", true, {stage: "智能体", warn: true});
+        agentRunning = false;
+        renderReport();
+        button.disabled = false;
+        button.textContent = "智能体补配";
+      });
+  }
+
+  document.getElementById("agent-button").addEventListener("click", function () {
+    if (!this.disabled) runAgentRounds();
+  });
+
+  function activeRecords() {
+    return cards.map(recordOf);
+  }
+
+  function newGroup(members, suggestion, solo) {
+    return {
+      members: members,
+      suggestion: suggestion || null,
+      solo: !!solo,
+      title: suggestion && suggestion.title ? suggestion.title : "",
+      categoryId: suggestion && suggestion.category_id ? String(suggestion.category_id) : "",
+      actual: undefined,
+      invoice: undefined,
+      sides: [],
+      payerLabel: DEFAULT_PAYER_NAME,
+      payerName: DEFAULT_PAYER_NAME,
+      payerUserId: ""
+    };
+  }
+
+  function buildState(data) {
+    paired = true;
+    stageLock = "";
+    pairDiscarded = false;
+    var byIndex = {};
+    cards.forEach(function (card) { byIndex[card._index] = card; });
+    var suggestions = (data.suggestions && data.suggestions.suggestions) || [];
+    var pairedGroups = data.groups || [];
+    groups = pairedGroups.map(function (ids, i) {
+      return newGroup(ids.map(function (id) { return byIndex[id]; }).filter(Boolean), suggestions[i] || null);
+    }).filter(function (group) { return group.members.length; });
+    // 单边发票组并进 groups 一起渲染，提交前需补支付侧附件。
+    // 建议按「成组在前、单边组在后」的顺序取，避免与成组建议错位。
+    (data.solo || []).forEach(function (ids, i) {
+      var members = ids.map(function (id) { return byIndex[id]; }).filter(Boolean);
+      if (members.length) {
+        groups.push(newGroup(members, suggestions[pairedGroups.length + i] || null, true));
+      }
+    });
+    pendingGroups = (data.pending || []).map(function (ids) {
+      return ids.map(function (id) { return byIndex[id]; }).filter(Boolean);
+    }).filter(function (members) { return members.length; });
+    unmatched = (data.unmatched || []).map(function (entry) {
+      return {card: byIndex[entry.id], reason: entry.reason};
+    }).filter(function (entry) { return entry.card; });
+    // 归属建议：目标组按成员匹配，服务端已按附件类型校验，这里再防组已被清理或条件不再成立
+    (data.attach || []).forEach(function (entry) {
+      var card = byIndex[entry.id];
+      var members = (entry.group || []).map(function (id) { return byIndex[id]; }).filter(Boolean);
+      var row = unmatched.filter(function (item) { return item.card === card; })[0];
+      var target = row && members.length ? attachTarget(members, card) : null;
+      if (target) row.suggest = target;
+    });
+    duplicateGroups = ((data.duplicates && data.duplicates.groups) || []).map(function (group) {
+      return {
+        members: (group.ids || []).map(function (id) { return byIndex[id]; }).filter(Boolean),
+        evidence: group.evidence || []
+      };
+    }).filter(function (group) { return group.members.length > 1; });
+    document.getElementById("pair-result").hidden = false;
+    document.getElementById("pair-entry").hidden = true;
+    scheduleSaveState();
+  }
+
+  function chipThumb(card, row) {
+    if (/\.pdf$/i.test(card._file.name)) {
+      var pdf = document.createElement("span");
+      pdf.className = "chip-pdf";
+      pdf.textContent = "PDF";
+      pdf.title = "点击预览";
+      pdf.addEventListener("click", function () { showZoom(card); });
+      row.appendChild(pdf);
+    } else {
+      var img = document.createElement("img");
+      img.src = card._url;
+      img.title = "点击放大";
+      img.addEventListener("click", function () { showZoom(card); });
+      row.appendChild(img);
+    }
+  }
+
+  function memberChip(card, extra) {
+    var chip = document.createElement("div");
+    chip.className = "chip";
+    chip._card = card;  // 待办清单定位用
+    chipThumb(card, chip);
+    var name = document.createElement("span");
+    name.className = "chip-name";
+    var amount = number(card);
+    name.textContent = card._file.name + " · " + KIND_LABELS[kindOf(card)]
+      + (amount !== null ? " ¥" + amount.toFixed(2) : "");
+    chip.appendChild(name);
+    if (extra) chip.appendChild(extra);
+    return chip;
+  }
+
+  function groupMembers(group) {
+    return group.members.slice();
+  }
+
+  // 归属建议的目标条件：订单截图要求发票加支付侧组，证明材料只需含发票（单边发票组也可）
+  function groupHasPair(group) {
+    var kinds = {};
+    groupMembers(group).forEach(function (card) { kinds[kindOf(card)] = true; });
+    return !!kinds.invoice && (!!kinds.payment || !!kinds.transfer);
+  }
+
+  function groupHasInvoice(group) {
+    return groupMembers(group).some(function (card) { return kindOf(card) === "invoice"; });
+  }
+
+  function attachTarget(members, card) {
+    var support = card && kindOf(card) === "support";
+    for (var i = 0; i < groups.length; i++) {
+      var group = groups[i];
+      var contains = members.every(function (member) {
+        return group.members.indexOf(member) >= 0;
+      });
+      if (contains && (support ? groupHasInvoice(group) : groupHasPair(group))) return group;
+    }
+    return null;
+  }
+
+  // 单边发票组语义动态化：加入支付记录或对公转账凭证后即不再是单边
+  function isSolo(group) {
+    return !!group.solo && !groupMembers(group).some(function (c) {
+      return kindOf(c) === "payment" || kindOf(c) === "transfer";
+    });
+  }
+
+  // 附件合计：该侧没有任何金额时该侧为 null（显示“—”，也不冒充 0.00 合计）
+  function attachmentSums(group) {
+    var invoice = null, paid = null, refunded = null;
+    groupMembers(group).forEach(function (card) {
+      var amount = number(card);
+      if (amount === null) return;
+      var kind = kindOf(card);
+      if (kind === "invoice") invoice = (invoice || 0) + amount;
+      else if (kind === "payment" || kind === "transfer") paid = (paid || 0) + amount;
+      else if (kind === "refund") refunded = (refunded || 0) + amount;
+    });
+    var net = paid === null && refunded === null ? null : (paid || 0) - (refunded || 0);
+    return {
+      invoice: invoice === null ? null : round2(invoice),
+      net: net === null ? null : round2(net)
+    };
+  }
+  // 金额预填用：缺值按 0 参与，让输入框总有两位小数可显示
+  function groupSums(group) {
+    var sums = attachmentSums(group);
+    return {invoice: sums.invoice || 0, net: sums.net || 0};
+  }
+
+  function fieldInput(labelText, type, initial, onChange) {
+    var wrap = document.createElement("label");
+    wrap.textContent = labelText;
+    var input = document.createElement("input");
+    input.type = type;
+    if (type === "number") input.step = "0.01";
+    input.value = initial;
+    input.addEventListener("input", function () {
+      onChange(this.value);
+      renderReport();
+      scheduleGroupCheck();
+      scheduleSaveState();
+    });
+    wrap.appendChild(input);
+    return wrap;
+  }
+
+  function groupSelect() {
+    var select = document.createElement("select");
+    var placeholder = document.createElement("option");
+    placeholder.value = "";
+    placeholder.textContent = "选择目标组";
+    select.appendChild(placeholder);
+    groups.forEach(function (group, i) {
+      var option = document.createElement("option");
+      option.value = i;
+      option.textContent = "组 " + (i + 1);
+      select.appendChild(option);
+    });
+    return select;
+  }
+
+  // 对账结论 state 由服务端校验接口给出，这里只按 key 选文案
+  var STATE_TEXTS = {
+    solo: ["缺支付记录或对公转账凭证，不能提交", "warn"],
+    no_invoice: ["缺发票，不能提交", "warn"],
+    mismatch: ["金额不一致，请核对（小额优惠/抹零差异可照常提交）", "warn"],
+    ok: ["金额互证一致", "ok"]
+  };
+  var SIDE_TEXTS = {
+    invoice: "发票金额与附件合计不符",
+    payment: "实付款与支付净额不符",
+    pair: "发票金额与实付款不符"
+  };
+  function moneyText(amount) {
+    var raw = String(amount === undefined || amount === null ? "" : amount).trim();
+    var parsed = parseFloat(raw);
+    return isFinite(parsed) ? "¥" + round2(parsed).toFixed(2) : "—";
+  }
+  // 对账行文本：填写值与附件合计并排，结论与不一致的侧都来自服务端
+  function reconcileLine(group) {
+    var base = STATE_TEXTS[group.state] || STATE_TEXTS.ok;
+    var text = base[0];
+    if (group.state === "mismatch") {
+      var sides = (group.sides || []).map(function (key) { return SIDE_TEXTS[key]; }).filter(Boolean);
+      if (sides.length) text = sides.join("、") + "，请核对（小额优惠/抹零差异可照常提交）";
+    }
+    var sums = attachmentSums(group);
+    var parts = ["填写 发票 " + moneyText(group.invoice) + " / 附件合计 " + moneyText(sums.invoice)];
+    // 缺支付侧组没有可对照的支付侧票据，只显示发票侧
+    if (!isSolo(group) && group.state !== "solo") {
+      parts.push("填写 实付 " + moneyText(group.actual) + " / 支付净额 " + moneyText(sums.net));
+    }
+    return {text: parts.join(" · ") + "：" + text, cls: base[1]};
+  }
+  function updateGroupLine(group) {
+    var sums = groupSums(group);
+    var el = group.lineEl;
+    if (!el) return sums;
+    var line = reconcileLine(group);
+    el.className = "reconcile " + line.cls;
+    el.textContent = line.text;
+    return sums;
+  }
+
+  function payerInput(group) {
+    var label = document.createElement("label");
+    label.textContent = "付款人";
+    var input = document.createElement("input");
+    input.type = "text";
+    input.placeholder = "姓名，或选择系统账号";
+    input.setAttribute("list", "payer-options");
+    input.value = group.payerLabel || "";
+    input.addEventListener("input", function () {
+      var raw = this.value.trim();
+      var match = payerFromInput(raw);
+      group.payerLabel = raw;
+      group.payerUserId = match.payer ? String(match.payer.id) : "";
+      group.payerName = match.payer ? match.name : (match.name || raw);
+      renderSubmit();
+      scheduleGroupCheck();
+      scheduleSaveState();
+    });
+    label.appendChild(input);
+    return label;
+  }
+
+  // 组卡片摘要行：组号、成员数、类别、实付款、发票净额、缺件与存疑。
+  // 发票净额在本页等于发票附件合计，配对页没有优惠与扣款这类调整记录。
+  function groupSummaryRow(group, i) {
+    var sums = attachmentSums(group);
+    var row = document.createElement("div");
+    row.className = "group-summary";
+    function item(label, value, warn) {
+      var span = document.createElement("span");
+      span.className = "sum-item" + (warn ? " sum-warn" : "");
+      span.textContent = label + " ";
+      var b = document.createElement("b");
+      b.textContent = value;
+      span.appendChild(b);
+      row.appendChild(span);
+    }
+    var category = categories.filter(function (c) { return String(c.id) === String(group.categoryId || ""); })[0];
+    item("组号", String(i + 1));
+    item("成员", group.members.length + " 个");
+    item("类别", category ? category.name : "未选", !category);
+    item("实付款", moneyText(group.actual));
+    item("发票净额", moneyText(sums.invoice));
+    var issues = groupIssues(group);
+    if (isSolo(group)) item("缺件", "缺支付侧", true);
+    else if (issues.length) item("缺件", issues.join("、"), true);
+    else item("缺件", "无");
+    var suspicious = group.members.filter(function (card) { return !!card._reviewReason; }).length;
+    item("存疑", suspicious ? suspicious + " 个文件" : "无", suspicious > 0);
+    return row;
+  }
+
+  // 服务端校验回包后摘要里的缺件要跟着变，只换内容不动展开态
+  function updateGroupSummary(group, i) {
+    if (!group.summaryEl) return;
+    // 直接搬节点，不经 innerHTML 序列化
+    group.summaryEl.replaceChildren.apply(group.summaryEl, Array.from(groupSummaryRow(group, i).childNodes));
+  }
+
+  function renderGroupCard(group, i) {
+    var sums = updateGroupLine(group);
+    var el = document.createElement("div");
+    el.className = "group-card";
+    var head = document.createElement("div");
+    head.className = "group-head";
+    var headText = document.createElement("b");
+    headText.textContent = "组 " + (i + 1) + (isSolo(group) ? "（缺支付侧）" : "");
+    head.appendChild(headText);
+    var progress = document.createElement("span");
+    progress.className = "group-progress";
+    progress.textContent = groupProgressText(group);
+    head.appendChild(progress);
+    group.progressEl = progress;
+    el.appendChild(head);
+    var summaryRow = groupSummaryRow(group, i);
+    group.summaryEl = summaryRow;
+    el.appendChild(summaryRow);
+
+    var detail = document.createElement("div");
+    detail.className = "group-detail";
+    detail.hidden = !group.expanded;
+
+    group.members.forEach(function (card) {
+      var remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "small secondary";
+      remove.textContent = "移出";
+      remove.addEventListener("click", function () {
+        group.members.splice(group.members.indexOf(card), 1);
+        unmatched.push({card: card, reason: "已从组中移出，可加入其他组"});
+        if (!group.members.length) groups.splice(groups.indexOf(group), 1);
+        renderGroups();
+      });
+      detail.appendChild(memberChip(card, remove));
+    });
+
+    var fields = document.createElement("div");
+    fields.className = "group-fields";
+    // 成员增减或卡片金额修改后重算合计预填。缺支付侧组净额为 0 同样适用
+    group.actual = sums.net.toFixed(2);
+    group.invoice = sums.invoice.toFixed(2);
+    fields.appendChild(fieldInput("明细", "text", group.title, function (v) { group.title = v; }));
+    if (canAssignPayer) fields.appendChild(payerInput(group));
+    var catLabel = document.createElement("label");
+    catLabel.textContent = "类别";
+    var catSelect = document.createElement("select");
+    var placeholder = document.createElement("option");
+    placeholder.value = "";
+    placeholder.textContent = "请选择类别";
+    catSelect.appendChild(placeholder);
+    categories.forEach(function (c) {
+      var option = document.createElement("option");
+      option.value = c.id;
+      option.textContent = c.name;
+      catSelect.appendChild(option);
+    });
+    catSelect.value = String(group.categoryId || "");
+    catSelect.addEventListener("change", function () {
+      group.categoryId = this.value;
+      renderReport();
+      scheduleGroupCheck();
+      scheduleSaveState();
+    });
+    catLabel.appendChild(catSelect);
+    fields.appendChild(catLabel);
+
+    var actualInput = fieldInput("实付款", "number", group.actual, function (v) {
+      group.actual = v;
+      updateGroupLine(group);
+    });
+    fields.appendChild(actualInput);
+    fields.appendChild(fieldInput("发票金额", "number", group.invoice, function (v) {
+      group.invoice = v;
+      updateGroupLine(group);
+    }));
+    detail.appendChild(fields);
+
+    var line = document.createElement("div");
+    detail.appendChild(line);
+    group.lineEl = line;
+    var issues = document.createElement("div");
+    issues.className = "reconcile warn";
+    issues.hidden = true;
+    detail.appendChild(issues);
+    group.issuesEl = issues;
+    el.appendChild(detail);
+
+    var toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "small secondary group-toggle";
+    toggle.setAttribute("aria-expanded", group.expanded ? "true" : "false");
+    toggle.textContent = group.expanded ? "收起" : "展开编辑";
+    toggle.addEventListener("click", function () {
+      group.expanded = !group.expanded;
+      detail.hidden = !group.expanded;
+      toggle.setAttribute("aria-expanded", group.expanded ? "true" : "false");
+      toggle.textContent = group.expanded ? "收起" : "展开编辑";
+    });
+    el.appendChild(toggle);
+
+    updateGroupLine(group);
+    updateGroupIssues(group, i);
+    return el;
+  }
+
+  // 未配对与待确认区的多选：选中项按对象引用记，渲染后仍有效。
+  // 成员数组本身是选择单元（待确认组选整组），删除或并入后由 pruneSelection 清掉失效引用。
+  var unmatchedSelection = new Set();
+  var pendingSelection = new Set();
+
+  function pruneSelection(selection, alive) {
+    Array.from(selection).forEach(function (item) {
+      if (!alive(item)) selection.delete(item);
+    });
+  }
+
+  function selectionList(selection) {
+    return Array.from(selection);
+  }
+
+  function fillBulkTargets(select, placeholder) {
+    if (!select) return;
+    var previous = select.value;
+    select.innerHTML = "";
+    var first = document.createElement("option");
+    first.value = "";
+    first.textContent = placeholder;
+    select.appendChild(first);
+    groups.forEach(function (group, i) {
+      var option = document.createElement("option");
+      option.value = String(i);
+      option.textContent = "组 " + (i + 1) + (isSolo(group) ? "（缺支付侧）" : "");
+      select.appendChild(option);
+    });
+    // 目标组列表随分组变动重建，保留原选择，原目标已不存在时回落到占位项
+    if (previous && groups[parseInt(previous, 10)]) select.value = previous;
+  }
+
+  function renderPending() {
+    var box = document.getElementById("pending-list");
+    box.innerHTML = "";
+    var active = pendingGroups.filter(function (members) { return members.length; });
+    pruneSelection(pendingSelection, function (members) { return active.indexOf(members) >= 0; });
+    var hint = document.createElement("div");
+    hint.className = "helptext";
+    hint.textContent = active.length ? "金额或单号存在多候选歧义，请人工确认后并入目标组，或整组设为新组。" : "没有待确认组。";
+    box.appendChild(hint);
+    active.forEach(function (members, i) {
+      var el = document.createElement("div");
+      el.className = "group-card pending";
+      var head = document.createElement("div");
+      var headText = document.createElement("b");
+      headText.textContent = "待确认组 " + (i + 1);
+      head.appendChild(headText);
+      el.appendChild(head);
+      members.forEach(function (card) {
+        el.appendChild(memberChip(card));
+      });
+      var pick = document.createElement("label");
+      pick.className = "pending-row-pick";
+      var checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.checked = pendingSelection.has(members);
+      checkbox.addEventListener("change", function () {
+        if (this.checked) pendingSelection.add(members);
+        else pendingSelection.delete(members);
+        renderBulkBars();
+      });
+      pick.appendChild(checkbox);
+      pick.appendChild(document.createTextNode("选中此组"));
+      el.appendChild(pick);
+      var row = document.createElement("div");
+      row.className = "pending-row";
+      var select = groupSelect();
+      var merge = document.createElement("button");
+      merge.type = "button";
+      merge.className = "small secondary";
+      merge.textContent = "并入此组";
+      merge.addEventListener("click", function () {
+        if (select.value === "") return;
+        var target = groups[parseInt(select.value, 10)];
+        target.members = target.members.concat(members);
+        pendingGroups.splice(pendingGroups.indexOf(members), 1);
+        renderGroups();
+      });
+      if (groups.length) {  // 无目标组时并入按钮随 select 一并隐藏，避免可见但空转
+        row.appendChild(select);
+        row.appendChild(merge);
+      }
+      var promote = document.createElement("button");
+      promote.type = "button";
+      promote.className = "small secondary";
+      promote.textContent = "设为新组";
+      promote.addEventListener("click", function () {
+        // 整批都进待确认时 groups 为空，提供成组出口避免死路
+        groups.push(newGroup(members.slice()));
+        pendingGroups.splice(pendingGroups.indexOf(members), 1);
+        renderGroups();
+      });
+      row.appendChild(promote);
+      el.appendChild(row);
+      box.appendChild(el);
+    });
+  }
+
+  var DUPLICATE_LABELS = {
+    file_hash: "文件内容相同",
+    invoice_no: "发票号码相同",
+    order_no: "平台单号相同",
+    merchant_no: "商户单号相同"
+  };
+
+  function duplicateEvidence(evidence) {
+    return (evidence || []).map(function (hit) {
+      var value = String(hit.value || "");
+      if (hit.key === "file_hash") value = value.slice(0, 12);
+      return (DUPLICATE_LABELS[hit.key] || hit.key) + (value ? " " + value : "");
+    }).join("、");
+  }
+
+  // 疑似重复区：服务端给出重复组与命中证据，这里只提供删除操作
+  function renderDuplicates() {
+    var section = document.getElementById("duplicate-section");
+    var list = document.getElementById("duplicate-list");
+    list.innerHTML = "";
+    var visible = duplicateGroups.map(function (group) {
+      return {group: group, members: group.members.slice()};
+    }).filter(function (entry) { return entry.members.length > 1; });
+    section.hidden = !visible.length;
+    if (!visible.length) return;
+    var total = visible.reduce(function (sum, entry) { return sum + entry.members.length; }, 0);
+    document.getElementById("duplicate-summary").textContent =
+      "发现 " + visible.length + " 组重复，涉及 " + total + " 张";
+    visible.forEach(function (entry, i) {
+      var el = document.createElement("div");
+      el.className = "group-card pending";
+      var head = document.createElement("div");
+      var headText = document.createElement("b");
+      headText.textContent = "重复组 " + (i + 1) + "（" + entry.members.length + " 张）";
+      head.appendChild(headText);
+      el.appendChild(head);
+      var evidence = document.createElement("div");
+      evidence.className = "helptext";
+      evidence.textContent = "命中：" + duplicateEvidence(entry.group.evidence);
+      el.appendChild(evidence);
+      entry.members.forEach(function (card) {
+        var del = document.createElement("button");
+        del.type = "button";
+        del.className = "small secondary";
+        del.textContent = "删除";
+        del.addEventListener("click", function () { deleteCards([card]); });
+        el.appendChild(memberChip(card, del));
+      });
+      var keep = document.createElement("button");
+      keep.type = "button";
+      keep.className = "small secondary";
+      keep.textContent = "保留第一张，其余删除";
+      keep.addEventListener("click", function () {
+        deleteCards(entry.members.slice(1), {
+          message: "确定删除其余 " + (entry.members.length - 1)
+            + " 个文件，保留第一张？删除后文件从本次配对会话移除，无法恢复。"
+        });
+      });
+      el.appendChild(keep);
+      list.appendChild(el);
+    });
+  }
+
+  // 当前仍未配对的文件行：服务端给出的未配对项，加上配对后新增或移出组的卡片
+  function unmatchedRows() {
+    var placed = new Set();
+    groups.concat(pendingGroups).forEach(function (entry) {
+      (entry.members || entry).forEach(function (card) { placed.add(card); });
+    });
+    unmatched.forEach(function (entry) { placed.add(entry.card); });
+    var rows = unmatched.filter(function (entry) { return entry.card; });
+    cards.forEach(function (card) {
+      if (!paired || placed.has(card)) return;
+      rows.push({card: card, reason: "配对后新增或调整，请加入某组或删除"});
+    });
+    return rows;
+  }
+
+  function renderUnmatched() {
+    var box = document.getElementById("unmatched-list");
+    box.innerHTML = "";
+    var rows = unmatchedRows();
+    pruneSelection(unmatchedSelection, function (card) {
+      return rows.some(function (entry) { return entry.card === card; });
+    });
+    var hint = document.createElement("div");
+    hint.className = "helptext";
+    hint.textContent = rows.length
+      ? "以下文件不会生成条目，可手动加入某组、新建组或删除。带建议的订单截图与证明材料需点击确认后才加入目标组。"
+      : "没有未配对文件。";
+    box.appendChild(hint);
+    rows.forEach(function (entry) {
+      var row = document.createElement("div");
+      row.className = "unmatched-row";
+      row._card = entry.card;  // 待办清单定位用
+      var pick = document.createElement("input");
+      pick.type = "checkbox";
+      pick.className = "row-pick";
+      pick.checked = unmatchedSelection.has(entry.card);
+      pick.setAttribute("aria-label", "选中 " + entry.card._file.name);
+      pick.addEventListener("change", function () {
+        if (this.checked) unmatchedSelection.add(entry.card);
+        else unmatchedSelection.delete(entry.card);
+        renderBulkBars();
+      });
+      row.appendChild(pick);
+      chipThumb(entry.card, row);
+      var info = document.createElement("span");
+      info.className = "reason";
+      info.textContent = entry.card._file.name + " · " + KIND_LABELS[kindOf(entry.card)] + " · " + entry.reason;
+      row.appendChild(info);
+      var suggestIndex = entry.suggest ? groups.indexOf(entry.suggest) : -1;
+      var suggestOk = suggestIndex >= 0 && (kindOf(entry.card) === "support"
+        ? groupHasInvoice(entry.suggest) : groupHasPair(entry.suggest));
+      if (suggestOk) {
+        var suggestButton = document.createElement("button");
+        suggestButton.type = "button";
+        suggestButton.className = "small secondary";
+        suggestButton.textContent = "建议加入第 " + (suggestIndex + 1) + " 组";
+        suggestButton.addEventListener("click", function () {
+          var index = groups.indexOf(entry.suggest);
+          if (index < 0) { renderGroups(); return; }
+          groups[index].members.push(entry.card);
+          var stateIndex = unmatched.indexOf(entry);
+          if (stateIndex >= 0) unmatched.splice(stateIndex, 1);
+          renderGroups();
+        });
+        row.appendChild(suggestButton);
+      }
+      if (groups.length) {
+        var select = groupSelect();
+        var join = document.createElement("button");
+        join.type = "button";
+        join.className = "small secondary";
+        join.textContent = "加入";
+        join.addEventListener("click", function () {
+          if (select.value === "") return;
+          groups[parseInt(select.value, 10)].members.push(entry.card);
+          var stateIndex = unmatched.indexOf(entry);
+          if (stateIndex >= 0) unmatched.splice(stateIndex, 1);
+          renderGroups();
+        });
+        row.appendChild(select);
+        row.appendChild(join);
+      }
+      var create = document.createElement("button");
+      create.type = "button";
+      create.className = "small secondary";
+      create.dataset.action = "new-group";
+      create.textContent = "新建组";
+      create.addEventListener("click", function () {
+        // 已有配对组时也能给挂不上组的单边文件单独成组，不随 groups.length 收起
+        groups.push(newGroup([entry.card]));
+        var stateIndex = unmatched.indexOf(entry);
+        if (stateIndex >= 0) unmatched.splice(stateIndex, 1);
+        renderGroups();
+      });
+      row.appendChild(create);
+      var del = document.createElement("button");
+      del.type = "button";
+      del.className = "small secondary";
+      del.textContent = "删除";
+      del.addEventListener("click", function () { deleteCards([entry.card]); });
+      row.appendChild(del);
+      box.appendChild(row);
+    });
+  }
+
+  // ---------- 审查浮层：大图连续翻看、组内对照与字段修正 ----------
+  // 类型下拉跟随票据类型表，新增类型不必再改这里，未识别排在最前
+  var INSPECT_KIND_OPTIONS = [];
+  Object.keys(KIND_LABELS).forEach(function (kind) {
+    var option = [kind, KIND_LABELS[kind]];
+    if (kind === "unknown") INSPECT_KIND_OPTIONS.unshift(option);
+    else INSPECT_KIND_OPTIONS.push(option);
+  });
+  var INSPECT_SECTION_DEFS = [
+    ["fix", "需处理"],
+    ["unmatched", "未配对"],
+    ["pending", "待确认"],
+    ["groups", "已配对组"]
+  ];
+  var inspectEl = document.getElementById("inspect-overlay");
+  var inspectQueueEl = document.getElementById("inspect-queue");
+  var inspectLayoutEl = document.getElementById("inspect-layout");
+  var inspectStageEl = document.getElementById("inspect-stage");
+  var inspectCanvasEl = document.getElementById("inspect-canvas");
+  var inspectThumbsEl = document.getElementById("inspect-thumbs");
+  var inspectFieldsEl = document.getElementById("inspect-fields");
+  var inspectCounterEl = document.getElementById("inspect-counter");
+  var inspectProgressEl = document.getElementById("inspect-progress");
+  var inspectTitleEl = document.getElementById("inspect-title");
+  var inspectUnviewedEl = document.getElementById("inspect-unviewed-only");
+  var inspectQueueToggle = document.getElementById("inspect-queue-toggle");
+  var inspectSummaryEl = null;
+  var inspectOpen = false;
+  var inspectSections = [];
+  var inspectItems = [];
+  var inspectPos = 0;
+  var inspectCardPos = 0;
+  var inspectUnviewedOnly = false;
+  var inspectReturnFocus = null;
+  var inspectZoom = {scale: 1, x: 0, y: 0, drag: null};
+
+  function isPdfCard(card) {
+    return /\.pdf$/i.test(card._file.name);
+  }
+
+  function reviewedCard(card) {
+    return reviewed.has(card._fileId);
+  }
+
+  function groupActiveMembers(group) {
+    return group.members.filter(Boolean);
+  }
+
+  // 需处理：组校验有未补事项，或组内还有未识别的文件
+  function groupNeedsFix(group) {
+    if ((group.issues || []).length) return true;
+    return groupActiveMembers(group).some(function (card) { return kindOf(card) === "unknown"; });
+  }
+
+  function statusOf(card) {
+    if (kindOf(card) === "unknown") return "未识别";
+    return reviewedCard(card) ? "已查看" : "未查看";
+  }
+
+  function groupProgressText(group) {
+    var members = groupActiveMembers(group);
+    if (!members.length) return "";
+    var seen = members.filter(reviewedCard).length;
+    return "审查 " + seen + " / " + members.length;
+  }
+
+  function refreshGroupProgress() {
+    groups.forEach(function (group) {
+      if (group.progressEl) group.progressEl.textContent = groupProgressText(group);
+    });
+  }
+
+  function buildInspectQueue(keepCard) {
+    var kept = keepCard || null;
+    var buckets = {};
+    INSPECT_SECTION_DEFS.forEach(function (def) {
+      buckets[def[0]] = {key: def[0], title: def[1], entries: []};
+    });
+    var placed = new Set();
+    groups.concat(pendingGroups).forEach(function (entry) {
+      (entry.members || entry).forEach(function (card) { placed.add(card); });
+    });
+    groups.forEach(function (group) {
+      var cards = groupActiveMembers(group);
+      if (!cards.length) return;
+      buckets[groupNeedsFix(group) ? "fix" : "groups"].entries.push({
+        type: "group", group: group, cards: cards
+      });
+    });
+    var pendingIndex = 0;
+    pendingGroups.forEach(function (members) {
+      var active = members.filter(Boolean);
+      if (!active.length) return;
+      pendingIndex += 1;
+      var needsFix = active.some(function (card) { return kindOf(card) === "unknown"; });
+      buckets[needsFix ? "fix" : "pending"].entries.push({
+        type: "pending", members: members, cards: active, pendingIndex: pendingIndex
+      });
+    });
+    var listed = new Set();
+    unmatched.forEach(function (entry) {
+      var card = entry.card;
+      if (!card || placed.has(card) || listed.has(card)) return;
+      listed.add(card);
+      buckets.unmatched.entries.push({type: "file", cards: [card]});
+    });
+    cards.forEach(function (card) {
+      if (!paired || placed.has(card) || listed.has(card)) return;
+      buckets.unmatched.entries.push({type: "file", cards: [card]});
+    });
+    inspectItems = [];
+    inspectSections = [];
+    INSPECT_SECTION_DEFS.forEach(function (def) {
+      var section = buckets[def[0]];
+      section.entries = section.entries.filter(function (entry) {
+        if (!inspectUnviewedOnly) return true;
+        // 正在看的文件已记为已查看，但仍要留在队列里，避免校验回包把面板换到下一张
+        if (kept && entry.cards.indexOf(kept) >= 0) return true;
+        return entry.cards.some(function (card) { return !reviewedCard(card); });
+      });
+      if (!section.entries.length) return;
+      section.entries.forEach(function (entry) {
+        entry.sectionKey = section.key;
+        entry.index = inspectItems.length;
+        inspectItems.push(entry);
+      });
+      inspectSections.push(section);
+    });
+  }
+
+  function currentInspectCard() {
+    var entry = inspectItems[inspectPos];
+    if (!entry) return null;
+    return entry.cards[Math.min(Math.max(inspectCardPos, 0), entry.cards.length - 1)] || null;
+  }
+
+  // 结构变化后重建队列，尽量停在原来那张文件上
+  function rebuildInspectQueue(keepCard) {
+    var card = keepCard !== undefined ? keepCard : currentInspectCard();
+    buildInspectQueue(card);
+    if (!inspectItems.length) {
+      inspectPos = 0;
+      inspectCardPos = 0;
+      return;
+    }
+    if (card) {
+      for (var i = 0; i < inspectItems.length; i++) {
+        if (inspectItems[i].cards.indexOf(card) >= 0) {
+          inspectPos = i;
+          inspectCardPos = Math.max(0, inspectItems[i].cards.indexOf(card));
+          return;
+        }
+      }
+    }
+    inspectPos = Math.max(0, Math.min(inspectPos, inspectItems.length - 1));
+    inspectCardPos = 0;
+  }
+
+  function reviewTotals() {
+    var seen = 0, total = 0;
+    cards.forEach(function (card) {
+      total++;
+      if (reviewedCard(card)) seen++;
+    });
+    return {seen: seen, total: total};
+  }
+
+  function refreshInspectProgress() {
+    var totals = reviewTotals();
+    inspectProgressEl.textContent = "已查看 " + totals.seen + " / 共 " + totals.total;
+    inspectUnviewedEl.checked = inspectUnviewedOnly;
+  }
+
+  function inspectEntryLabel(entry) {
+    if (entry.type === "group") {
+      return "组 " + (groups.indexOf(entry.group) + 1) + (isSolo(entry.group) ? "（缺支付侧）" : "");
+    }
+    if (entry.type === "pending") return "待确认组 " + entry.pendingIndex;
+    return entry.cards[0]._file.name;
+  }
+
+  function inspectEntryStatus(entry) {
+    if (entry.type === "file") return statusOf(entry.cards[0]);
+    var seen = entry.cards.filter(reviewedCard).length;
+    var unknown = entry.cards.some(function (card) { return kindOf(card) === "unknown"; });
+    return (unknown ? "未识别 · " : "") + "已查看 " + seen + " / " + entry.cards.length;
+  }
+
+  function refreshInspectStatuses() {
+    inspectItems.forEach(function (entry) {
+      if (entry.statusEl) entry.statusEl.textContent = inspectEntryStatus(entry);
+    });
+    refreshInspectProgress();
+  }
+
+  function syncInspectQueueSelection() {
+    Array.prototype.forEach.call(inspectQueueEl.querySelectorAll(".inspect-item"), function (node) {
+      var index = parseInt(node.dataset.index, 10);
+      var current = index === inspectPos;
+      node.classList.toggle("is-current", current);
+      if (!current) return;
+      var rect = node.getBoundingClientRect();
+      var box = inspectQueueEl.getBoundingClientRect();
+      if (rect.top < box.top || rect.bottom > box.bottom) node.scrollIntoView({block: "nearest"});
+    });
+  }
+
+  function renderInspectQueue() {
+    inspectQueueEl.innerHTML = "";
+    if (!inspectItems.length) {
+      var empty = document.createElement("div");
+      empty.className = "helptext";
+      empty.textContent = inspectUnviewedOnly ? "没有未查看的文件。" : "没有需要审查的文件。";
+      inspectQueueEl.appendChild(empty);
+      return;
+    }
+    inspectSections.forEach(function (section) {
+      var title = document.createElement("div");
+      title.className = "inspect-queue-title";
+      title.textContent = section.title + "（" + section.entries.length + "）";
+      inspectQueueEl.appendChild(title);
+      section.entries.forEach(function (entry) {
+        var button = document.createElement("button");
+        button.type = "button";
+        button.className = "inspect-item" + (entry.index === inspectPos ? " is-current" : "");
+        button.dataset.index = entry.index;
+        var card = entry.cards[0];
+        if (isPdfCard(card)) {
+          var pdf = document.createElement("span");
+          pdf.className = "inspect-pdf";
+          pdf.textContent = "PDF";
+          button.appendChild(pdf);
+        } else {
+          var img = document.createElement("img");
+          img.src = card._url;
+          img.alt = "";
+          button.appendChild(img);
+        }
+        var text = document.createElement("span");
+        text.className = "inspect-item-text";
+        text.textContent = inspectEntryLabel(entry);
+        button.appendChild(text);
+        var state = document.createElement("span");
+        state.className = "inspect-item-status";
+        state.textContent = inspectEntryStatus(entry);
+        entry.statusEl = state;
+        button.appendChild(state);
+        button.addEventListener("click", function () {
+          selectInspectEntry(entry.index);
+        });
+        inspectQueueEl.appendChild(button);
+      });
+    });
+    syncInspectQueueSelection();
+  }
+
+  function markReviewed(card) {
+    if (!card || reviewedCard(card)) return;
+    reviewed.add(card._fileId);
+    refreshGroupProgress();
+    scheduleSaveState();
+  }
+
+  // 显示指定条目中的文件。只看未查看时以目标文件重建队列，其他情况直接移动位置，
+  // 避免长批次每按一次方向键都重建整列队列
+  function showInspectEntryCard(entryIndex, cardIndex) {
+    var entry = inspectItems[entryIndex];
+    if (!entry) return;
+    var nextCard = Math.max(0, Math.min(cardIndex, entry.cards.length - 1));
+    if (inspectUnviewedOnly) {
+      var card = entry.cards[nextCard];
+      buildInspectQueue(card);
+      var found = false;
+      for (var i = 0; i < inspectItems.length; i++) {
+        var at = inspectItems[i].cards.indexOf(card);
+        if (at < 0) continue;
+        inspectPos = i;
+        inspectCardPos = at;
+        found = true;
+        break;
+      }
+      if (!found) {
+        inspectPos = Math.max(0, Math.min(entryIndex, inspectItems.length - 1));
+        inspectCardPos = 0;
+      }
+      renderInspectQueue();
+    } else {
+      inspectPos = entryIndex;
+      inspectCardPos = nextCard;
+    }
+    renderInspectCurrent();
+    if (!inspectUnviewedOnly) syncInspectQueueSelection();
+    if (window.matchMedia && window.matchMedia("(max-width: 720px)").matches) setInspectQueueCollapsed(true);
+  }
+
+  function selectInspectEntry(index) {
+    var entry = inspectItems[index];
+    if (!entry) return;
+    var unreviewed = entry.cards.findIndex(function (card) { return !reviewedCard(card); });
+    showInspectEntryCard(index, unreviewed >= 0 ? unreviewed : 0);
+  }
+
+  function stepInspectFile(delta) {
+    if (!inspectItems.length) return;
+    var entry = inspectItems[inspectPos];
+    var nextCard = inspectCardPos + delta;
+    if (nextCard >= 0 && nextCard < entry.cards.length) {
+      showInspectEntryCard(inspectPos, nextCard);
+      return;
+    }
+    var nextEntry = inspectPos + delta;
+    if (nextEntry < 0 || nextEntry >= inspectItems.length) return;
+    showInspectEntryCard(nextEntry, delta > 0 ? 0 : inspectItems[nextEntry].cards.length - 1);
+  }
+
+  function stepInspectEntry(delta) {
+    if (!inspectItems.length) return;
+    var next = inspectPos + delta;
+    if (next < 0 || next >= inspectItems.length) return;
+    showInspectEntryCard(next, 0);
+  }
+
+  function setInspectQueueCollapsed(collapsed) {
+    inspectLayoutEl.classList.toggle("queue-hidden", collapsed);
+    inspectQueueToggle.textContent = collapsed ? "展开队列" : "收起队列";
+    inspectQueueToggle.setAttribute("aria-expanded", collapsed ? "false" : "true");
+  }
+
+  function renderInspectStage(card) {
+    setInspectZoomEnabled(!isPdfCard(card));
+    fillPreview(inspectCanvasEl, card._url, card._file.name);
+    var img = inspectImage();
+    if (!img) return;
+    img.alt = card._file.name;
+    img.draggable = false;
+    img.addEventListener("load", inspectApplyTransform);
+    inspectApplyTransform();
+  }
+
+  function renderInspectThumbs(entry) {
+    inspectThumbsEl.innerHTML = "";
+    if (entry.cards.length < 2) {
+      inspectThumbsEl.hidden = true;
+      return;
+    }
+    inspectThumbsEl.hidden = false;
+    entry.cards.forEach(function (card, i) {
+      var button = document.createElement("button");
+      button.type = "button";
+      button.className = "inspect-thumb" + (i === inspectCardPos ? " is-current" : "");
+      button.title = card._file.name;
+      if (isPdfCard(card)) {
+        var pdf = document.createElement("span");
+        pdf.className = "inspect-pdf";
+        pdf.textContent = "PDF";
+        button.appendChild(pdf);
+      } else {
+        var img = document.createElement("img");
+        img.src = card._url;
+        img.alt = "";
+        button.appendChild(img);
+      }
+      button.addEventListener("click", function () {
+        inspectCardPos = i;
+        renderInspectCurrent();
+      });
+      inspectThumbsEl.appendChild(button);
+    });
+  }
+
+  function inspectKindField(card) {
+    var label = document.createElement("label");
+    label.textContent = "类型";
+    var select = document.createElement("select");
+    INSPECT_KIND_OPTIONS.forEach(function (option) {
+      var node = document.createElement("option");
+      node.value = option[0];
+      node.textContent = option[1];
+      select.appendChild(node);
+    });
+    select.value = kindOf(card);
+    select.addEventListener("change", function () {
+      var cardSelect = card.querySelector('[data-role="kind"]');
+      if (cardSelect) cardSelect.value = this.value;
+      switchKind(card, this.value);  // 与卡片上的类型下拉一致：按新类型重识别
+      refreshInspectView(true);
+    });
+    label.appendChild(select);
+    return label;
+  }
+
+  function inspectTextField(card, role, labelText) {
+    var label = document.createElement("label");
+    label.textContent = labelText;
+    var input = document.createElement("input");
+    input.type = role === "amount" ? "number" : "text";
+    if (role === "amount") input.step = "0.01";
+    input.value = value(card, role) || "";
+    input.dataset.inspectRole = role;
+    input.addEventListener("input", function () {
+      setValue(card, role, this.value.trim());
+      afterCardEdit();
+      refreshInspectStatuses();
+      refreshInspectSummary();
+      refreshGroupProgress();
+    });
+    label.appendChild(input);
+    return label;
+  }
+
+  function groupOfCard(card) {
+    for (var i = 0; i < groups.length; i++) {
+      if (groups[i].members.indexOf(card) >= 0) return groups[i];
+    }
+    return null;
+  }
+
+  function pendingGroupOfCard(card) {
+    for (var i = 0; i < pendingGroups.length; i++) {
+      if (pendingGroups[i].indexOf(card) >= 0) return pendingGroups[i];
+    }
+    return null;
+  }
+
+  function addUnmatched(card, reason) {
+    if (!unmatched.some(function (entry) { return entry.card === card; })) {
+      unmatched.push({card: card, reason: reason});
+    }
+  }
+
+  function removeCardFromGroups(card) {
+    var removed = false;
+    groups.slice().forEach(function (group) {
+      var index = group.members.indexOf(card);
+      if (index < 0) return;
+      group.members.splice(index, 1);
+      removed = true;
+      if (!group.members.length) groups.splice(groups.indexOf(group), 1);
+    });
+    pendingGroups.slice().forEach(function (members) {
+      var index = members.indexOf(card);
+      if (index < 0) return;
+      members.splice(index, 1);
+      removed = true;
+      if (!members.length) pendingGroups.splice(pendingGroups.indexOf(members), 1);
+    });
+    if (removed) addUnmatched(card, "已从组中移出，可加入其他组");
+    return removed;
+  }
+
+  function joinCardToGroup(card, target) {
+    removeCardFromGroups(card);
+    unmatched = unmatched.filter(function (entry) { return entry.card !== card; });
+    if (target && target.members.indexOf(card) < 0) target.members.push(card);
+  }
+
+  function inspectActions(entry, card) {
+    var row = document.createElement("div");
+    row.className = "inspect-actions";
+    var group = groupOfCard(card);
+    if (group || pendingGroupOfCard(card)) {
+      var remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "small secondary";
+      remove.textContent = "移出组";
+      remove.addEventListener("click", function () {
+        if (removeCardFromGroups(card)) afterInspectStructure();
+      });
+      row.appendChild(remove);
+    }
+    if (groups.length) {
+      var select = document.createElement("select");
+      var placeholder = document.createElement("option");
+      placeholder.value = "";
+      placeholder.textContent = "加入其他组";
+      select.appendChild(placeholder);
+      groups.forEach(function (candidate, i) {
+        if (candidate === group) return;
+        var option = document.createElement("option");
+        option.value = i;
+        option.textContent = "组 " + (i + 1) + (isSolo(candidate) ? "（缺支付侧）" : "");
+        select.appendChild(option);
+      });
+      var join = document.createElement("button");
+      join.type = "button";
+      join.className = "small secondary";
+      join.textContent = "加入";
+      join.addEventListener("click", function () {
+        if (select.value === "") return;
+        var target = groups[parseInt(select.value, 10)];
+        if (!target) return;
+        joinCardToGroup(card, target);
+        afterInspectStructure();
+      });
+      row.appendChild(select);
+      row.appendChild(join);
+    }
+    var del = document.createElement("button");
+    del.type = "button";
+    del.className = "small secondary";
+    del.textContent = "删除";
+    del.addEventListener("click", function () {
+      deleteCards([card]);
+    });
+    row.appendChild(del);
+    return row;
+  }
+
+  function renderInspectFields(entry, card) {
+    var head = document.createElement("div");
+    head.className = "inspect-file-name";
+    head.textContent = card._file.name + " · " + KIND_LABELS[kindOf(card)];
+    inspectFieldsEl.appendChild(head);
+
+    var kind = kindOf(card);
+    var grid = document.createElement("div");
+    grid.className = "inspect-field-grid";
+    grid.appendChild(inspectKindField(card));
+    // 金额与单号按类型渲染，与卡片一致。界面上没有的字段不会随提交落库
+    if (kind !== "item") {
+      grid.appendChild(inspectTextField(card, "amount", AMOUNT_LABELS[kind] || "金额（元）"));
+    }
+    FIELD_DEFS[kind].forEach(function (field) {
+      grid.appendChild(inspectTextField(card, field.role, field.label));
+    });
+    inspectFieldsEl.appendChild(grid);
+
+    inspectSummaryEl = document.createElement("div");
+    inspectSummaryEl.className = "reconcile";
+    inspectFieldsEl.appendChild(inspectSummaryEl);
+
+    inspectFieldsEl.appendChild(inspectActions(entry, card));
+  }
+
+  function refreshInspectValues() {
+    var card = currentInspectCard();
+    if (!card) return;
+    Array.prototype.forEach.call(inspectFieldsEl.querySelectorAll("[data-inspect-role]"), function (input) {
+      // 正在输入的框不重写：卡片取值经过 trim，回写会删掉尾随空格并把光标移到末尾
+      if (input === document.activeElement) return;
+      var next = value(card, input.dataset.inspectRole) || "";
+      if (input.value.trim() === next) return;
+      input.value = next;
+    });
+  }
+
+  function refreshInspectSummary() {
+    if (!inspectSummaryEl) return;
+    var card = currentInspectCard();
+    if (!card) return;
+    var group = groupOfCard(card);
+    if (!group) {
+      inspectSummaryEl.className = "reconcile";
+      inspectSummaryEl.textContent = pendingGroupOfCard(card)
+        ? "待确认组：确认后可并入已配对组，或整组设为新组"
+        : "未加入任何组，不会生成条目";
+      return;
+    }
+    var line = reconcileLine(group);
+    inspectSummaryEl.className = "reconcile " + line.cls;
+    inspectSummaryEl.textContent = line.text;
+  }
+
+  function renderInspectCurrent() {
+    inspectCanvasEl.innerHTML = "";
+    inspectThumbsEl.innerHTML = "";
+    inspectThumbsEl.hidden = true;
+    inspectFieldsEl.innerHTML = "";
+    inspectSummaryEl = null;
+    inspectZoom = {scale: 1, x: 0, y: 0, drag: null};
+    inspectStageEl.classList.remove("is-zoomed");
+    var entry = inspectItems[inspectPos];
+    if (!entry) {
+      inspectTitleEl.textContent = "审查票据";
+      inspectCounterEl.textContent = "";
+      setInspectZoomEnabled(false);
+      var empty = document.createElement("div");
+      empty.className = "helptext";
+      empty.textContent = "审查队列为空。";
+      inspectCanvasEl.appendChild(empty);
+      refreshInspectProgress();
+      return;
+    }
+    inspectCardPos = Math.max(0, Math.min(inspectCardPos, entry.cards.length - 1));
+    var card = entry.cards[inspectCardPos];
+    markReviewed(card);
+    inspectTitleEl.textContent = "审查：" + inspectEntryLabel(entry);
+    inspectCounterEl.textContent = "第 " + (inspectPos + 1) + " / " + inspectItems.length + " 项"
+      + (entry.cards.length > 1
+        ? " · 组内第 " + (inspectCardPos + 1) + " / " + entry.cards.length + " 张"
+        : "");
+    renderInspectStage(card);
+    renderInspectThumbs(entry);
+    renderInspectFields(entry, card);
+    refreshInspectSummary();
+    refreshInspectStatuses();
+    refreshGroupProgress();
+  }
+
+  function refreshInspectView(renderCurrent) {
+    if (!inspectOpen) return;
+    var previous = currentInspectCard();
+    rebuildInspectQueue();
+    renderInspectQueue();
+    // 当前文件被过滤或移出队列时，位置会夹到相邻项。字段面板按旧文件创建，
+    // 此时必须重绘，否则输入框的事件闭包仍指向旧文件。
+    if (renderCurrent || currentInspectCard() !== previous) {
+      renderInspectCurrent();
+      return;
+    }
+    syncInspectQueueSelection();
+    refreshInspectValues();
+    refreshInspectSummary();
+    refreshInspectStatuses();
+    refreshGroupProgress();
+  }
+
+  function afterInspectStructure() {
+    refreshSummary();
+    renderGroups();
+    refreshInspectView(true);
+  }
+
+  function openInspect() {
+    if (!reportAvailable() || inspectOpen) return;
+    inspectReturnFocus = document.activeElement;
+    inspectOpen = true;
+    buildInspectQueue();
+    inspectPos = 0;
+    for (var i = 0; i < inspectItems.length; i++) {
+      if (inspectItems[i].cards.some(function (card) { return !reviewedCard(card); })) {
+        inspectPos = i;
+        break;
+      }
+    }
+    inspectCardPos = 0;
+    setInspectQueueCollapsed(!!(window.matchMedia && window.matchMedia("(max-width: 720px)").matches));
+    inspectEl.hidden = false;
+    document.body.classList.add("inspect-open");
+    setBackdropInert(true, [inspectEl]);
+    renderInspectQueue();
+    renderInspectCurrent();
+    inspectEl.focus({preventScroll: true});
+  }
+
+  function closeInspect() {
+    if (!inspectOpen) return;
+    inspectOpen = false;
+    // 手势中途关掉浮层时指针事件可能不再回到舞台，清掉捏合与滑动状态避免下次误触发
+    inspectPointers.clear();
+    inspectPinch = null;
+    inspectSwipe = null;
+    inspectZoom.drag = null;
+    inspectEl.hidden = true;
+    document.body.classList.remove("inspect-open");
+    setBackdropInert(false);
+    inspectCanvasEl.innerHTML = "";  // 卸载 iframe 与图片
+    inspectThumbsEl.innerHTML = "";
+    inspectFieldsEl.innerHTML = "";
+    inspectSummaryEl = null;
+    inspectItems = [];
+    inspectSections = [];
+    inspectPos = 0;
+    inspectCardPos = 0;
+    var target = inspectReturnFocus;
+    inspectReturnFocus = null;
+    if (target && target.focus && document.contains(target)) target.focus({preventScroll: true});
+    refreshGroupProgress();
+  }
+
+  function inspectImage() {
+    return inspectCanvasEl.querySelector("img");
+  }
+
+  function inspectApplyTransform() {
+    var img = inspectImage();
+    if (!img) return;
+    img.style.transform = "translate(" + inspectZoom.x + "px, " + inspectZoom.y + "px) scale("
+      + inspectZoom.scale + ")";
+    inspectStageEl.classList.toggle("is-zoomed", inspectZoom.scale > 1.001);
+  }
+
+  function inspectClampPan() {
+    var img = inspectImage();
+    if (!img) return;
+    var maxX = Math.max(0, (img.offsetWidth * inspectZoom.scale - inspectCanvasEl.clientWidth) / 2);
+    var maxY = Math.max(0, (img.offsetHeight * inspectZoom.scale - inspectCanvasEl.clientHeight) / 2);
+    inspectZoom.x = Math.max(-maxX, Math.min(maxX, inspectZoom.x));
+    inspectZoom.y = Math.max(-maxY, Math.min(maxY, inspectZoom.y));
+  }
+
+  function inspectSetScale(scale, maxScale) {
+    // 原始大小可能超过 8 倍，放大操作以当前比例为上限，避免点“+”反而缩回 8 倍
+    var limit = maxScale || Math.max(8, inspectZoom.scale);
+    inspectZoom.scale = Math.max(1, Math.min(limit, scale));
+    if (inspectZoom.scale <= 1.001) {
+      inspectZoom.scale = 1;
+      inspectZoom.x = 0;
+      inspectZoom.y = 0;
+    }
+    inspectClampPan();
+    inspectApplyTransform();
+  }
+
+  function inspectFit() {
+    inspectZoom.scale = 1;
+    inspectZoom.x = 0;
+    inspectZoom.y = 0;
+    inspectApplyTransform();
+  }
+
+  function inspectActualSize() {
+    var img = inspectImage();
+    if (!img || !img.offsetWidth || !img.naturalWidth) return;
+    var scale = img.naturalWidth / img.offsetWidth;
+    inspectZoom.x = 0;
+    inspectZoom.y = 0;
+    inspectSetScale(scale, scale);
+  }
+
+  function setInspectZoomEnabled(enabled) {
+    ["inspect-zoom-out", "inspect-zoom-fit", "inspect-zoom-actual", "inspect-zoom-in"].forEach(function (id) {
+      document.getElementById(id).disabled = !enabled;
+    });
+  }
+
+  if (inspectEl) {
+    document.getElementById("inspect-button").addEventListener("click", openInspect);
+    document.getElementById("inspect-close").addEventListener("click", closeInspect);
+    inspectQueueToggle.addEventListener("click", function () {
+      setInspectQueueCollapsed(!inspectLayoutEl.classList.contains("queue-hidden"));
+    });
+    inspectUnviewedEl.addEventListener("change", function () {
+      inspectUnviewedOnly = this.checked;
+      refreshInspectView(true);
+    });
+    document.getElementById("inspect-prev").addEventListener("click", function () { stepInspectFile(-1); });
+    document.getElementById("inspect-next").addEventListener("click", function () { stepInspectFile(1); });
+    document.getElementById("inspect-first").addEventListener("click", function () { stepInspectEntry(-1); });
+    document.getElementById("inspect-last").addEventListener("click", function () { stepInspectEntry(1); });
+    document.getElementById("inspect-zoom-fit").addEventListener("click", inspectFit);
+    document.getElementById("inspect-zoom-actual").addEventListener("click", inspectActualSize);
+    document.getElementById("inspect-zoom-in").addEventListener("click", function () {
+      inspectSetScale(inspectZoom.scale * 1.4);
+    });
+    document.getElementById("inspect-zoom-out").addEventListener("click", function () {
+      inspectSetScale(inspectZoom.scale / 1.4);
+    });
+
+    inspectStageEl.addEventListener("wheel", function (event) {
+      if (!inspectOpen || !inspectImage()) return;
+      event.preventDefault();
+      // deltaMode 1 是行、2 是页，换算成像素再算缩放，Firefox 的滚轮才有效
+      var delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 400 : 1);
+      inspectSetScale(inspectZoom.scale * Math.exp(-delta * 0.0015));
+    }, {passive: false});
+
+    // 触屏：双指捏合缩放、未放大时左右滑动翻页。
+    // 舞台是 touch-action: none，浏览器手势被禁掉，这两种交互要自己实现。
+    var inspectPointers = new Map();
+    var inspectPinch = null;   // {distance, scale}
+    var inspectSwipe = null;   // {x, y, time}
+    function inspectPointerDistance() {
+      var points = Array.from(inspectPointers.values());
+      if (points.length < 2) return 0;
+      return Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
+    }
+
+    inspectCanvasEl.addEventListener("pointerdown", function (event) {
+      if (!inspectOpen || !inspectImage()) return;
+      if (event.pointerType === "touch") {
+        inspectPointers.set(event.pointerId, {x: event.clientX, y: event.clientY});
+        if (inspectPointers.size === 2) {
+          // 第二指落下：进入捏合，单指拖动与滑动翻页同时作废
+          inspectZoom.drag = null;
+          inspectSwipe = null;
+          inspectPinch = {distance: inspectPointerDistance(), scale: inspectZoom.scale};
+          return;
+        }
+        if (inspectPointers.size === 1 && inspectZoom.scale <= 1) {
+          inspectSwipe = {x: event.clientX, y: event.clientY, time: Date.now()};
+        }
+      }
+      if (inspectZoom.scale <= 1) return;
+      inspectZoom.drag = {x: event.clientX, y: event.clientY, tx: inspectZoom.x, ty: inspectZoom.y};
+      try { inspectCanvasEl.setPointerCapture(event.pointerId); } catch (err) {}
+      event.preventDefault();
+    });
+    inspectCanvasEl.addEventListener("pointermove", function (event) {
+      if (event.pointerType === "touch" && inspectPointers.has(event.pointerId)) {
+        inspectPointers.set(event.pointerId, {x: event.clientX, y: event.clientY});
+        if (inspectPinch) {
+          var distance = inspectPointerDistance();
+          if (distance > 0 && inspectPinch.distance > 0) {
+            inspectSetScale(inspectPinch.scale * distance / inspectPinch.distance);
+          }
+          return;
+        }
+      }
+      var drag = inspectZoom.drag;
+      if (!drag) return;
+      inspectZoom.x = drag.tx + event.clientX - drag.x;
+      inspectZoom.y = drag.ty + event.clientY - drag.y;
+      inspectClampPan();
+      inspectApplyTransform();
+    });
+    function endInspectDrag(event) {
+      if (event && event.pointerType === "touch") {
+        inspectPointers.delete(event.pointerId);
+        if (inspectPointers.size < 2) inspectPinch = null;
+        // 未放大时左右滑过半个舞台算翻页，竖向滑动留给页面滚动
+        if (inspectSwipe && inspectZoom.scale <= 1) {
+          var dx = event.clientX - inspectSwipe.x;
+          var dy = event.clientY - inspectSwipe.y;
+          var elapsed = Date.now() - inspectSwipe.time;
+          var threshold = Math.max(48, inspectCanvasEl.clientWidth / 2);
+          if (elapsed < 800 && Math.abs(dx) > threshold && Math.abs(dx) > Math.abs(dy) * 1.5) {
+            stepInspectFile(dx < 0 ? 1 : -1);
+          }
+        }
+        inspectSwipe = null;
+      }
+      inspectZoom.drag = null;
+    }
+    inspectCanvasEl.addEventListener("pointerup", endInspectDrag);
+    inspectCanvasEl.addEventListener("pointercancel", endInspectDrag);
+
+    document.addEventListener("keydown", function (event) {
+      if (!inspectOpen) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeInspect();
+        return;
+      }
+      var tag = event.target && event.target.tagName;
+      if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+      if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+        event.preventDefault();
+        stepInspectFile(-1);
+      } else if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+        event.preventDefault();
+        stepInspectFile(1);
+      } else if (event.key === "PageUp") {
+        event.preventDefault();
+        stepInspectEntry(-1);
+      } else if (event.key === "PageDown") {
+        event.preventDefault();
+        stepInspectEntry(1);
+      }
+    });
+
+    // 焦点在浮层内循环，Tab 不会落到被 inert 的背景上
+    inspectEl.addEventListener("keydown", function (event) {
+      if (event.key !== "Tab") return;
+      var focusable = inspectEl.querySelectorAll(
+        'button:not([disabled]), input:not([disabled]), select:not([disabled]), iframe, a[href]'
+      );
+      if (!focusable.length) return;
+      var first = focusable[0];
+      var last = focusable[focusable.length - 1];
+      if (event.shiftKey && (document.activeElement === first || document.activeElement === inspectEl)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    });
+  }
+
+  var inspectEntryButton = document.getElementById("inspect-entry");
+
+  // ---------- 配对报告与提交确认门 ----------
+  function reportAvailable() {
+    return paired && !agentRunning && !detecting && !queueActive;
+  }
+
+  function selectedBatchName() {
+    var select = document.getElementById("batch-target");
+    if (!select || !select.value) return "";
+    var option = select.options[select.selectedIndex];
+    if (!option) return "";
+    return option.dataset.name || option.textContent || "";
+  }
+
+  function selectedGroupName() {
+    var name = optionText(document.getElementById("batch-group"));
+    if (name) return name;
+    return groupInfo && groupInfo.group ? groupInfo.group.name : "";
+  }
+
+  // 展示用批次名：自助组的 label 带创建人，避免同名批次混淆
+  function selectedBatchLabel() {
+    var select = document.getElementById("batch-target");
+    if (!select || !select.value) return "";
+    var option = select.options[select.selectedIndex];
+    return option ? option.textContent.trim() : "";
+  }
+
+  // 提交目标的完整展示：组 · 批次（自助组的批次 label 已带创建人）
+  function targetLabel() {
+    var groupName = selectedGroupName();
+    var batchName = selectedBatchLabel();
+    if (!batchName) {
+      return groupName ? groupName + " · 尚未选择批次" : "尚未选择组与批次";
+    }
+    return groupName ? groupName + " · " + batchName : batchName;
+  }
+
+  // 页面默认目标（恢复暂存会话前捕获），用于与快照目标比较
+  var initialTarget = null;
+
+  function captureTarget() {
+    return {
+      group: selectedGroupId(),
+      groupName: selectedGroupName() || "—",
+      batch: selectedBatchId(),
+      batchName: selectedBatchLabel() || "尚未选择批次"
+    };
+  }
+
+  function showTargetMismatch(target, restored) {
+    var box = document.getElementById("target-mismatch");
+    if (!box || !target || !initialTarget) return;
+    if (String(target.group_id) === String(initialTarget.group)
+      && String(target.batch_id) === String(initialTarget.batch)) {
+      box.hidden = true;
+      return;
+    }
+    box.textContent = "本次会话上次选择的是 " + target.group_name + " · " + target.batch_label
+      + "，页面默认目标是 " + initialTarget.groupName + " · " + initialTarget.batchName
+      + "。"
+      + (restored
+        ? "当前使用会话目标，请核对后提交。"
+        : "会话里的批次已不可提交，请重新选择，并以页面当前目标为准。");
+    box.hidden = false;
+  }
+
+  function safeFilePart(text) {
+    var cleaned = String(text || "").replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_").trim();
+    return cleaned || "未命名批次";
+  }
+
+  function fileTimestamp(date) {
+    function pad(n) { return (n < 10 ? "0" : "") + n; }
+    return date.getFullYear() + pad(date.getMonth() + 1) + pad(date.getDate())
+      + "_" + pad(date.getHours()) + pad(date.getMinutes());
+  }
+
+  // CSV 按上传时的原值导出。不对 =、+、-、@ 开头的字段加公式前缀，
+  // 避免改动原始文件名与单号。这个取舍见 issue #71。
+  function csvCell(value) {
+    var text = value === null || value === undefined ? "" : String(value);
+    return /[",\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+  }
+
+  function cardRow(card, status, pendingGroup, reason) {
+    var kind = kindOf(card);
+    return {
+      card: card,
+      name: card._file ? card._file.name : "",
+      status: status,
+      kind: kind,
+      kindLabel: KIND_LABELS[kind] || KIND_LABELS.unknown,
+      amount: number(card),
+      orderNo: value(card, "order_no"),
+      merchantNo: value(card, "merchant_no"),
+      invoiceNo: value(card, "invoice_no"),
+      pendingGroup: pendingGroup || "",
+      reason: reason || "",
+      review: card._reviewReason || ""
+    };
+  }
+
+  // 报告一行一个文件。优先级从高到低：已进入配对组、待确认、未配对。
+  function collectReport() {
+    var grouped = new Set();
+    var fileCount = 0;
+    groups.forEach(function (group) {
+      group.members.forEach(function (card) {
+        grouped.add(card);
+        fileCount++;
+      });
+    });
+    var used = new Set(grouped);
+    var pending = [];
+    pendingGroups.forEach(function (members) {
+      if (members.length) pending.push({members: members.slice()});
+    });
+    var rows = [];
+    pending.forEach(function (entry, i) {
+      entry.members.forEach(function (card) {
+        if (used.has(card)) return;
+        used.add(card);
+        rows.push(cardRow(card, "待确认", "待确认组 " + (i + 1), ""));
+      });
+    });
+    var reasonByCard = {};
+    unmatched.forEach(function (entry) {
+      if (entry.card) reasonByCard[entry.card._index] = entry.reason || "";
+    });
+    var unmatchedCards = new Set();
+    cards.forEach(function (card) {
+      if (used.has(card)) return;
+      used.add(card);
+      unmatchedCards.add(card);
+      rows.push(cardRow(card, "未配对", "",
+        reasonByCard[card._index] || "配对后新增或调整，请加入某组或删除"));
+    });
+    // 未配对文件的原因行已带存疑原因，不再单列进存疑节，与底部待处理计数口径一致
+    var suspicious = cards.filter(function (card) {
+      return card._reviewReason && !unmatchedCards.has(card);
+    }).map(function (card) {
+      return {
+        name: card._file ? card._file.name : "",
+        kindLabel: KIND_LABELS[kindOf(card)] || KIND_LABELS.unknown,
+        reason: card._reviewReason
+      };
+    });
+    return {
+      groupCount: groups.length,
+      soloCount: soloCount(),
+      fileCount: fileCount,
+      pending: pending,
+      suspicious: suspicious,
+      rows: rows,
+      // 按提交组分块：成员、类别、实付、发票净额、缺件与存疑，供报告逐块核对
+      groupBlocks: groups.map(function (group, i) {
+        var sums = attachmentSums(group);
+        var category = categories.filter(function (c) {
+          return String(c.id) === String(group.categoryId || "");
+        })[0];
+        return {
+          index: i,
+          members: group.members.map(function (card) {
+            return {
+              name: card._file ? card._file.name : "",
+              kindLabel: KIND_LABELS[kindOf(card)] || KIND_LABELS.unknown
+            };
+          }),
+          categoryName: category ? category.name : "",
+          actual: group.actual,
+          invoiceNet: sums.invoice,
+          issues: groupIssues(group).slice(),
+          solo: isSolo(group),
+          suspicious: group.members.filter(function (card) { return !!card._reviewReason; }).length
+        };
+      })
+    };
+  }
+
+  function reportSignature(model) {
+    return JSON.stringify({
+      groups: groups.map(function (group) {
+        return {
+          solo: !!group.solo,
+          title: group.title || "",
+          category: group.categoryId || "",
+          actual: group.actual || "",
+          invoice: group.invoice || "",
+          // 缺件随服务端校验回包变化，纳入指纹，否则先勾的已核对不会失效
+          issues: groupIssues(group),
+          members: group.members
+            .map(function (card) {
+              return [card._index, kindOf(card), number(card), value(card, "order_no"),
+                value(card, "merchant_no"), value(card, "invoice_no")];
+            })
+        };
+      }),
+      solo: model.soloCount,
+      files: model.fileCount,
+      pending: model.pending.map(function (entry) {
+        return entry.members.map(function (card) { return card._index; });
+      }),
+      rows: model.rows.map(function (row) {
+        return [row.card._index, row.status, row.kind, row.amount, row.orderNo,
+          row.merchantNo, row.invoiceNo, row.pendingGroup, row.reason, row.review];
+      }),
+      suspicious: model.suspicious.map(function (entry) {
+        return [entry.name, entry.kindLabel, entry.reason];
+      })
+    });
+  }
+
+  function reportLine(parts) {
+    return parts.filter(Boolean).join(" · ");
+  }
+
+  function reportCardLabel(row) {
+    return row.name + "（" + row.kindLabel + "）";
+  }
+
+  // 逐组核对状态：按组对象记录，分组调整后由 renderReport 的指纹变化整体失效。
+  // 只做界面标记，不进提交闸口，“我已核对上述配对报告”仍是唯一闸口。
+  var checkedGroups = new Set();
+
+  function groupBlockKey(block) {
+    return "组 " + (block.index + 1);
+  }
+
+  function renderReportGroupBlock(block) {
+    var el = document.createElement("div");
+    el.className = "report-group";
+    var head = document.createElement("div");
+    head.className = "report-group-head";
+    var title = document.createElement("b");
+    title.textContent = groupBlockKey(block) + (block.solo ? "（缺支付侧）" : "");
+    head.appendChild(title);
+    var state = document.createElement("span");
+    var checked = checkedGroups.has(block.index);
+    state.className = "report-check-state" + (checked ? " is-checked" : "");
+    state.textContent = checked ? "已核对" : "未核对";
+    head.appendChild(state);
+    var locate = document.createElement("button");
+    locate.type = "button";
+    locate.className = "small secondary report-locate";
+    locate.textContent = checked ? "定位此组" : "定位未核对的组";
+    locate.addEventListener("click", function () {
+      focusBlock(document.querySelectorAll("#group-list .group-card")[block.index]);
+    });
+    head.appendChild(locate);
+    el.appendChild(head);
+
+    var meta = document.createElement("div");
+    meta.className = "report-group-meta";
+    var parts = [
+      "成员 " + block.members.length + " 个",
+      "类别 " + (block.categoryName || "未选"),
+      "实付 " + moneyText(block.actual),
+      "发票净额 " + moneyText(block.invoiceNet)
+    ];
+    meta.textContent = parts.join(" · ");
+    el.appendChild(meta);
+
+    var flags = [];
+    if (block.solo) flags.push("缺件：缺支付侧");
+    else if (block.issues.length) flags.push("缺件：" + block.issues.join("、"));
+    if (block.suspicious) flags.push("存疑 " + block.suspicious + " 个文件");
+    if (flags.length) {
+      var warn = document.createElement("div");
+      warn.className = "report-group-meta";
+      var span = document.createElement("span");
+      span.className = "sum-warn";
+      span.textContent = flags.join(" · ");
+      warn.appendChild(span);
+      el.appendChild(warn);
+    }
+
+    var list = document.createElement("ul");
+    list.className = "report-list";
+    block.members.forEach(function (member) {
+      var li = document.createElement("li");
+      li.textContent = member.name + "（" + member.kindLabel + "）";
+      list.appendChild(li);
+    });
+    el.appendChild(list);
+
+    var pick = document.createElement("label");
+    pick.className = "bulk-pick";
+    var checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = checked;
+    checkbox.addEventListener("change", function () {
+      if (this.checked) checkedGroups.add(block.index);
+      else checkedGroups.delete(block.index);
+      renderReport();
+    });
+    pick.appendChild(checkbox);
+    pick.appendChild(document.createTextNode("这一组我已核对"));
+    el.appendChild(pick);
+    return el;
+  }
+
+  function renderReportBody(model) {
+    var box = document.getElementById("report-body");
+    box.innerHTML = "";
+    var unmatchedRows = model.rows.filter(function (row) { return row.status === "未配对"; });
+
+    var summary = document.createElement("div");
+    var summaryText = "配对组 " + model.groupCount + " 个（缺支付侧 " + model.soloCount
+      + " 个），涉及文件 " + model.fileCount + " 个。待确认组 " + model.pending.length
+      + " 个，未配对 " + unmatchedRows.length + " 个文件。";
+    if (model.suspicious.length) summaryText += "存疑 " + model.suspicious.length + " 个文件。";
+    summary.textContent = summaryText;
+    box.appendChild(summary);
+
+    // 提交组分块放在最前：核对的重点是每个组的内容
+    var groupTitle = document.createElement("div");
+    groupTitle.className = "report-block-title";
+    groupTitle.textContent = "提交组";
+    box.appendChild(groupTitle);
+    if (!model.groupBlocks.length) {
+      var groupEmpty = document.createElement("div");
+      groupEmpty.className = "helptext";
+      groupEmpty.textContent = "没有提交组。";
+      box.appendChild(groupEmpty);
+    } else {
+      var unchecked = model.groupBlocks.filter(function (block) {
+        return !checkedGroups.has(block.index);
+      });
+      var progress = document.createElement("div");
+      progress.className = "helptext";
+      progress.textContent = unchecked.length
+        ? "还有 " + unchecked.length + " 个组未核对：" + unchecked.map(groupBlockKey).join("、")
+        : "全部 " + model.groupBlocks.length + " 个组已核对。";
+      box.appendChild(progress);
+      model.groupBlocks.forEach(function (block) {
+        box.appendChild(renderReportGroupBlock(block));
+      });
+    }
+
+    if (model.suspicious.length) {
+      var reviewTitle = document.createElement("div");
+      reviewTitle.className = "report-block-title";
+      reviewTitle.textContent = "存疑文件";
+      box.appendChild(reviewTitle);
+      var reviewList = document.createElement("ul");
+      reviewList.className = "report-list";
+      model.suspicious.forEach(function (entry) {
+        var li = document.createElement("li");
+        li.textContent = entry.name + "（" + entry.kindLabel + "）";
+        var reason = document.createElement("div");
+        reason.className = "helptext";
+        reason.textContent = "原因：" + entry.reason;
+        li.appendChild(reason);
+        reviewList.appendChild(li);
+      });
+      box.appendChild(reviewList);
+    }
+
+    var pendingTitle = document.createElement("div");
+    pendingTitle.className = "report-block-title";
+    pendingTitle.textContent = "待确认组";
+    box.appendChild(pendingTitle);
+    if (!model.pending.length) {
+      var pendingEmpty = document.createElement("div");
+      pendingEmpty.className = "helptext";
+      pendingEmpty.textContent = "没有待确认组。";
+      box.appendChild(pendingEmpty);
+    } else {
+      model.pending.forEach(function (entry, i) {
+        var heading = document.createElement("div");
+        heading.textContent = "待确认组 " + (i + 1) + "（" + entry.members.length + " 个文件）";
+        box.appendChild(heading);
+        var list = document.createElement("ul");
+        list.className = "report-list";
+        entry.members.forEach(function (card) {
+          var li = document.createElement("li");
+          li.textContent = (card._file ? card._file.name : "")
+            + "（" + (KIND_LABELS[kindOf(card)] || KIND_LABELS.unknown) + "）";
+          list.appendChild(li);
+        });
+        box.appendChild(list);
+      });
+    }
+
+    var unmatchedTitle = document.createElement("div");
+    unmatchedTitle.className = "report-block-title";
+    unmatchedTitle.textContent = "未配对文件";
+    box.appendChild(unmatchedTitle);
+    if (!unmatchedRows.length) {
+      var unmatchedEmpty = document.createElement("div");
+      unmatchedEmpty.className = "helptext";
+      unmatchedEmpty.textContent = "没有未配对文件。";
+      box.appendChild(unmatchedEmpty);
+    } else {
+      var unmatchedList = document.createElement("ul");
+      unmatchedList.className = "report-list";
+      unmatchedRows.forEach(function (row) {
+        var li = document.createElement("li");
+        var head = document.createElement("div");
+        head.textContent = reportCardLabel(row);
+        li.appendChild(head);
+        var details = reportLine([
+          row.amount === null ? "" : "金额 ¥" + row.amount.toFixed(2),
+          row.orderNo ? "平台单号 " + row.orderNo : "",
+          row.merchantNo ? "商户单号 " + row.merchantNo : "",
+          row.invoiceNo ? "发票号码 " + row.invoiceNo : ""
+        ]);
+        if (details) {
+          var detailEl = document.createElement("div");
+          detailEl.className = "helptext";
+          detailEl.textContent = details;
+          li.appendChild(detailEl);
+        }
+        var reason = document.createElement("div");
+        reason.className = "helptext";
+        reason.textContent = "原因：" + (row.reason || "未说明");
+        li.appendChild(reason);
+        if (row.review) {
+          var review = document.createElement("div");
+          review.className = "helptext";
+          review.textContent = "存疑：" + row.review;
+          li.appendChild(review);
+        }
+        unmatchedList.appendChild(li);
+      });
+      box.appendChild(unmatchedList);
+    }
+  }
+
+  function renderReport() {
+    var section = document.getElementById("report-section");
+    if (!section) return;
+    var available = reportAvailable();
+    section.hidden = !available;
+    if (available) {
+      var model = collectReport();
+      var signature = reportSignature(model);
+      if (signature !== reportFingerprint) {
+        reportFingerprint = signature;
+        reportConfirmed = false;
+        // 分组或字段变了，逐组核对标记一并失效，避免对着旧内容标已核对
+        checkedGroups.clear();
+      }
+      renderReportBody(model);
+      var checkbox = document.getElementById("report-confirm");
+      checkbox.checked = reportConfirmed;
+      if (reportConfirmed) reportEverConfirmed = true;
+      var hint = document.getElementById("report-confirm-hint");
+      hint.className = "helptext";
+      hint.textContent = reportConfirmed
+        ? "已核对。若再调整分组或文件信息，需要重新核对。"
+        : "提交前请核对以下报告，勾选确认后才能提交。";
+    }
+    renderSubmit();
+  }
+
+  function reportCsv(model) {
+    var order = {"待确认": 0, "未配对": 1};
+    var rows = model.rows.slice().sort(function (a, b) {
+      if (order[a.status] !== order[b.status]) return order[a.status] - order[b.status];
+      return a.name.localeCompare(b.name, "zh-Hans");
+    });
+    var lines = [["原始文件名", "状态", "识别类型", "金额", "平台单号", "商户单号",
+      "发票号码", "所属待确认组", "未配对原因"]];
+    rows.forEach(function (row) {
+      lines.push([
+        row.name,
+        row.status,
+        row.kindLabel,
+        row.amount === null ? "" : row.amount.toFixed(2),
+        row.orderNo,
+        row.merchantNo,
+        row.invoiceNo,
+        row.pendingGroup,
+        row.reason
+      ]);
+    });
+    return "\ufeff" + lines.map(function (line) {
+      return line.map(csvCell).join(",");
+    }).join("\r\n") + "\r\n";
+  }
+
+  function downloadReport() {
+    if (!reportAvailable()) return;
+    var csv = reportCsv(collectReport());
+    var blob = new Blob([csv], {type: "text/csv;charset=utf-8"});
+    var url = URL.createObjectURL(blob);
+    var link = document.createElement("a");
+    link.href = url;
+    link.download = "配对报告_" + safeFilePart(selectedBatchName()) + "_"
+      + fileTimestamp(new Date()) + ".csv";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
+  document.getElementById("report-download").addEventListener("click", downloadReport);
+  document.getElementById("report-confirm").addEventListener("change", function () {
+    reportConfirmed = this.checked;
+    renderReport();
+  });
+
+  // 组待补事项与对账结论由服务端校验接口给出（规则本体在 core/validation.py）
+  function groupIssues(group) {
+    return group.issues || [];
+  }
+
+  function groupValid(group) {
+    return groupIssues(group).length === 0;
+  }
+
+  // 组内红字提示：渲染服务端返回的待补事项（checkGroups 回调时机）
+  function updateGroupIssues(group, index) {
+    var el = group.issuesEl;
+    if (!el) return;
+    var issues = groupIssues(group);
+    el.hidden = !issues.length;
+    el.textContent = issues.length ? "组 " + (index + 1) + " 待补：" + issues.join("、") : "";
+  }
+
+  var groupCheckTimer = null;
+  function checkGroups() {
+    fetch(groupCheckUrl, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {"X-CSRFToken": csrf, "Content-Type": "application/json"},
+      body: JSON.stringify({
+        group: selectedGroupId(),
+        groups: groups.map(function (group) {
+          return {
+            title: group.title || "",
+            category: group.categoryId || "",
+            actual_amount: group.actual || "",
+            invoice_amount: group.invoice || "",
+            payer_name: canAssignPayer ? (group.payerName || "") : "",
+            files: groupMembers(group).map(function (card) {
+              return {
+                kind: kindOf(card),
+                amount: number(card),
+                order_no: value(card, "order_no"),
+                ocr: card._ocr && Object.keys(card._ocr).length ? JSON.stringify(card._ocr) : ""
+              };
+            })
+          };
+        })
+      })
+    })
+      .then(function (resp) { return resp.ok ? resp.json() : null; })
+      .then(function (data) {
+        if (!data) return;
+        (data.groups || []).forEach(function (result, i) {
+          if (!groups[i]) return;
+          groups[i].issues = result.issues || [];
+          groups[i].state = result.state;
+          groups[i].sides = result.sides || [];
+        });
+        // 报告分块里的缺件取自同一份 issues，回包后要重画。renderReport 内部会调 renderSubmit
+        if (paired) renderReport();
+        else renderSubmit();
+        if (inspectOpen) refreshInspectView(false);
+      })
+      .catch(function () {});
+  }
+  function scheduleGroupCheck() {
+    clearTimeout(groupCheckTimer);
+    groupCheckTimer = setTimeout(checkGroups, 400);
+  }
+
+  // 待处理项的唯一数据源：吸附栏计数与待办清单都从这一份派生，口径不会分叉。
+  // 状态五类：缺支付侧、待补信息、存疑、待确认、未配对。同一项只进一类。
+  var TODO_KINDS = [
+    {key: "solo", label: "缺支付侧"},
+    {key: "invalid", label: "待补信息"},
+    {key: "suspicious", label: "存疑"},
+    {key: "pending", label: "待确认"},
+    {key: "unmatched", label: "未配对"}
+  ];
+  var todoFilter = "";  // 空串表示全部
+
+  function todoEntries() {
+    var entries = [];
+    var unmatchedRowsList = unmatchedRows();
+    var unmatchedCards = new Set(unmatchedRowsList.map(function (entry) { return entry.card; }));
+    groups.forEach(function (group, i) {
+      var issues = groupIssues(group);
+      if (isSolo(group)) {
+        entries.push({kind: "solo", label: "组 " + (i + 1), text: "缺支付记录或对公转账凭证，不能提交", target: "group", index: i});
+        return;
+      }
+      if (issues.length) {
+        entries.push({kind: "invalid", label: "组 " + (i + 1), text: issues.join("、"), target: "group", index: i});
+      }
+    });
+    // 未配对区已单独成类，落在未配对里的存疑文件不重复进存疑
+    cards.forEach(function (card) {
+      if (!card._reviewReason || unmatchedCards.has(card)) return;
+      entries.push({kind: "suspicious", label: "文件", text: card._file.name + "：" + card._reviewReason, target: "card", card: card});
+    });
+    pendingGroups.forEach(function (members, i) {
+      if (!members.length) return;
+      entries.push({kind: "pending", label: "待确认组 " + (i + 1), text: members.length + " 个文件待确认归属", target: "pending", index: i});
+    });
+    unmatchedRowsList.forEach(function (entry) {
+      entries.push({
+        kind: "unmatched",
+        label: "文件",
+        text: entry.card._file.name + "：" + (entry.reason || "未说明"),
+        target: "card",
+        card: entry.card
+      });
+    });
+    return entries;
+  }
+
+  function todoVisible(entries) {
+    return todoFilter
+      ? entries.filter(function (entry) { return entry.kind === todoFilter; })
+      : entries;
+  }
+
+  // 定位到组卡片：默认收起的组先展开，否则成员 chip 不可见，滚动与高亮都不生效
+  function expandGroupCard(cardEl) {
+    if (!cardEl) return null;
+    var detail = cardEl.querySelector(".group-detail");
+    if (detail && detail.hidden) {
+      var toggle = cardEl.querySelector(".group-toggle");
+      if (toggle) toggle.click();
+    }
+    return cardEl;
+  }
+
+  function locateTodo(entry) {
+    if (entry.target === "group") {
+      focusBlock(document.querySelectorAll("#group-list .group-card")[entry.index]);
+      return;
+    }
+    if (entry.target === "pending") {
+      focusBlock(document.querySelectorAll("#pending-list .group-card")[entry.index]);
+      return;
+    }
+    // 文件行：优先未配对行，其次组卡片里的成员 chip
+    var rows = document.querySelectorAll("#unmatched-list .unmatched-row");
+    for (var i = 0; i < rows.length; i++) {
+      if (rows[i]._card === entry.card) { focusBlock(rows[i]); return; }
+    }
+    var chips = document.querySelectorAll("#group-list .chip, #pending-list .chip");
+    for (var j = 0; j < chips.length; j++) {
+      if (chips[j]._card !== entry.card) continue;
+      expandGroupCard(chips[j].closest(".group-card"));
+      focusBlock(chips[j]);
+      return;
+    }
+    focusBlock(document.getElementById("file-cards"));
+  }
+
+  function renderTodo() {
+    var panel = document.getElementById("todo-panel");
+    if (!panel) return;
+    var entries = todoEntries();
+    var visible = todoVisible(entries);
+    panel.hidden = !entries.length;
+    document.getElementById("todo-count").textContent = "待处理 " + entries.length + " 项";
+    var groupsBox = document.getElementById("todo-groups");
+    groupsBox.innerHTML = "";
+    TODO_KINDS.forEach(function (def) {
+      var count = entries.filter(function (entry) { return entry.kind === def.key; }).length;
+      // 选中的类别即使归零也要留着，否则没有退出这一类筛选的入口
+      if (!count && todoFilter !== def.key) return;
+      var chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "todo-chip";
+      chip.textContent = def.label + " " + count;
+      chip.setAttribute("aria-pressed", todoFilter === def.key ? "true" : "false");
+      chip.addEventListener("click", function () {
+        todoFilter = todoFilter === def.key ? "" : def.key;
+        renderTodo();
+      });
+      groupsBox.appendChild(chip);
+    });
+    var list = document.getElementById("todo-list");
+    list.innerHTML = "";
+    if (!visible.length) {
+      var empty = document.createElement("li");
+      empty.className = "helptext todo-empty";
+      empty.textContent = "这一类没有待处理项。";
+      list.appendChild(empty);
+      return;
+    }
+    visible.forEach(function (entry) {
+      var li = document.createElement("li");
+      var button = document.createElement("button");
+      button.type = "button";
+      button.className = "todo-item";
+      var kind = document.createElement("span");
+      kind.className = "todo-kind";
+      kind.textContent = entry.label;
+      var text = document.createElement("span");
+      text.className = "todo-text";
+      text.textContent = entry.text;
+      button.appendChild(kind);
+      button.appendChild(text);
+      button.addEventListener("click", function () { locateTodo(entry); });
+      li.appendChild(button);
+      list.appendChild(li);
+    });
+  }
+
+  // 待处理项总数：与清单同源
+  function pendingWorkCount() {
+    return todoEntries().length;
+  }
+
+  function renderBatchBar() {
+    var bar = document.getElementById("batch-bar");
+    // 配对完成前吸附栏所在区域隐藏，此时不测量高度，避免窄屏按 0 px 避让
+    if (!bar || !bar.getClientRects().length) return;
+    document.getElementById("bar-batch-name").textContent = targetLabel() || "—";
+    var soloN = soloCount();
+    document.getElementById("bar-submittable").textContent = groups.length + " 条";
+    // 缺支付侧的括号说明单独一个节点，窄屏一行放不下时由样式隐藏
+    document.getElementById("bar-submittable-extra").textContent =
+      soloN ? "（含 " + soloN + " 条缺支付侧待补）" : "";
+    var work = pendingWorkCount();
+    var pendingLink = document.getElementById("bar-pending");
+    pendingLink.textContent = "待处理 " + work + " 项";
+    pendingLink.disabled = work === 0;
+    pendingLink.classList.toggle("warn", work > 0);
+    var reportLink = document.getElementById("bar-report");
+    var available = reportAvailable();
+    reportLink.disabled = !available;
+    reportLink.textContent = !available ? "报告生成中"
+      : (reportConfirmed ? "已核对报告" : (reportEverConfirmed ? "需要重新核对" : "报告未核对"));
+    reportLink.classList.toggle("warn", available && !reportConfirmed);
+    renderTodo();
+    document.body.classList.add("batch-bar-open");
+    var height = bar.offsetHeight + "px";
+    if (document.body.style.getPropertyValue("--batch-bar-h") !== height) {
+      document.body.style.setProperty("--batch-bar-h", height);
+    }
+  }
+
+  function renderSubmit() {
+    var button = document.getElementById("submit-button");
+    if (!button) return;
+    // 提交请求在飞时保持按钮锁死，避免异步组校验回包把它改回可点
+    if (submitting) {
+      button.disabled = true;
+      button.textContent = "提交中…";
+      return;
+    }
+    groups.forEach(function (group, i) {
+      updateGroupLine(group);
+      updateGroupIssues(group, i);
+      updateGroupSummary(group, i);
+    });
+    var invalid = groups.filter(function (group) { return !groupValid(group); }).length;
+    var soloN = soloCount();
+    var available = reportAvailable();
+    var needsConfirm = available && !reportConfirmed;
+    var targetMissing = !selectedBatchId();
+    button.textContent = "提交 " + groups.length + " 条"
+      + (soloN ? "（含 " + soloN + " 条单边发票）" : "")
+      + (targetMissing ? "（请先选择组与批次）" : (needsConfirm ? "（先核对报告）" : ""));
+    // 没有目标批次时禁用：点了也没有可提交的去处
+    button.disabled = targetMissing;
+    button.classList.toggle("secondary", invalid > 0 || !groups.length);
+    button.title = targetMissing
+      ? "请先在页面上方选择组与批次"
+      : (!available
+        ? (agentRunning
+          ? "配对智能体仍在处理，请稍后提交"
+          : (detecting || queueActive ? "文件仍在识别，请稍后提交" : "配对报告尚未生成，请稍后提交"))
+        : (!reportConfirmed
+          ? "请先核对配对报告并确认"
+          : (invalid ? "有 " + invalid + " 个组待补信息，点击查看明细" : "")));
+    if (inspectEntryButton) inspectEntryButton.hidden = !available;
+    renderBatchBar();
+    updateBatchSteps();
+    renderFileCards();
+  }
+
+  document.getElementById("bar-pending").addEventListener("click", function () {
+    if (this.disabled) return;
+    // 清单与吸附栏同源：点计数先展开清单，按状态筛选后逐条定位
+    todoFilter = "";
+    renderTodo();
+    focusBlock(document.getElementById("todo-panel"));
+  });
+
+  document.getElementById("bar-report").addEventListener("click", function () {
+    if (this.disabled) return;
+    focusBlock(document.getElementById("report-section"));
+  });
+
+  // 窄屏吸附栏默认一行，展开后才显示报告核对状态等其余信息
+  document.getElementById("bar-expand").addEventListener("click", function () {
+    var bar = document.getElementById("batch-bar");
+    var expanded = bar.classList.toggle("is-expanded");
+    this.setAttribute("aria-expanded", expanded ? "true" : "false");
+    this.textContent = expanded ? "收起" : "展开";
+    // 栏高变了，AI 助手入口与末尾内容的避让量要重算
+    document.body.style.setProperty("--batch-bar-h", bar.offsetHeight + "px");
+  });
+
+  // ---------- 未配对与待确认区的批量动作 ----------
+  function selectedUnmatchedCards() {
+    return selectionList(unmatchedSelection).filter(function (card) {
+      return cards.indexOf(card) >= 0;
+    });
+  }
+  function selectedPendingMembers() {
+    return selectionList(pendingSelection).filter(function (members) {
+      return pendingGroups.indexOf(members) >= 0 && members.length;
+    });
+  }
+  function dropFromUnmatched(card) {
+    unmatched = unmatched.filter(function (entry) { return entry.card !== card; });
+    unmatchedSelection.delete(card);
+  }
+
+  document.getElementById("unmatched-select-all").addEventListener("change", function () {
+    var rows = unmatchedRows();
+    if (this.checked) rows.forEach(function (entry) { unmatchedSelection.add(entry.card); });
+    else unmatchedSelection.clear();
+    renderUnmatched();
+    renderBulkBars();
+  });
+
+  document.getElementById("unmatched-bulk-join").addEventListener("click", function () {
+    var select = document.getElementById("unmatched-bulk-target");
+    var target = select.value === "" ? null : groups[parseInt(select.value, 10)];
+    if (!target) return;
+    selectedUnmatchedCards().forEach(function (card) {
+      if (target.members.indexOf(card) < 0) target.members.push(card);
+      dropFromUnmatched(card);
+    });
+    renderGroups();
+  });
+
+  document.getElementById("unmatched-bulk-create").addEventListener("click", function () {
+    var list = selectedUnmatchedCards();
+    if (!list.length) return;
+    // 批量新建组：每个文件各成一组，与单行“新建组”语义一致
+    list.forEach(function (card) {
+      groups.push(newGroup([card]));
+      dropFromUnmatched(card);
+    });
+    renderGroups();
+  });
+
+  document.getElementById("unmatched-bulk-delete").addEventListener("click", function () {
+    var list = selectedUnmatchedCards();
+    if (!list.length) return;
+    // 删除仍走现有确认框与逐张串行删除，不新增批量端点
+    deleteCards(list, {
+      message: "确定删除这 " + list.length + " 个文件？删除后文件从本次配对会话移除，无法恢复。"
+    }).then(function () {
+      list.forEach(function (card) { unmatchedSelection.delete(card); });
+      if (paired) renderGroups();
+    });
+  });
+
+  document.getElementById("pending-select-all").addEventListener("change", function () {
+    var active = pendingGroups.filter(function (members) { return members.length; });
+    if (this.checked) active.forEach(function (members) { pendingSelection.add(members); });
+    else pendingSelection.clear();
+    renderPending();
+    renderBulkBars();
+  });
+
+  document.getElementById("pending-bulk-merge").addEventListener("click", function () {
+    var select = document.getElementById("pending-bulk-target");
+    var target = select.value === "" ? null : groups[parseInt(select.value, 10)];
+    if (!target) return;
+    selectedPendingMembers().forEach(function (members) {
+      members.forEach(function (card) {
+        if (target.members.indexOf(card) < 0) target.members.push(card);
+      });
+      pendingGroups.splice(pendingGroups.indexOf(members), 1);
+      pendingSelection.delete(members);
+    });
+    renderGroups();
+  });
+
+  document.getElementById("pending-bulk-promote").addEventListener("click", function () {
+    var list = selectedPendingMembers();
+    if (!list.length) return;
+    // 批量设为新组：每个待确认组各成一个新组，与单组“设为新组”语义一致
+    list.forEach(function (members) {
+      groups.push(newGroup(members.slice()));
+      pendingGroups.splice(pendingGroups.indexOf(members), 1);
+      pendingSelection.delete(members);
+    });
+    renderGroups();
+  });
+
+  document.getElementById("pending-bulk-delete").addEventListener("click", function () {
+    var cards_ = [];
+    selectedPendingMembers().forEach(function (members) {
+      members.forEach(function (card) { cards_.push(card); });
+    });
+    if (!cards_.length) return;
+    // 删除仍走现有确认框与逐张串行删除，不新增批量端点
+    deleteCards(cards_, {
+      message: "确定删除这 " + cards_.length + " 个文件？删除后文件从本次配对会话移除，无法恢复。"
+    }).then(function () {
+      pendingSelection.clear();
+      if (paired) renderGroups();
+    });
+  });
+
+  // 工具条随选择状态显隐：有行才出现，有选中才能执行动作
+  function renderBulkBars() {
+    var rows = unmatchedRows();
+    var pendingActive = pendingGroups.filter(function (members) { return members.length; });
+    var unmatchedBar = document.getElementById("unmatched-bulk");
+    var pendingBar = document.getElementById("pending-bulk");
+    unmatchedBar.hidden = !rows.length;
+    pendingBar.hidden = !pendingActive.length;
+    var unmatchedCount = unmatchedSelection.size;
+    var pendingCount = pendingSelection.size;
+    document.getElementById("unmatched-bulk-count").textContent = "已选 " + unmatchedCount + " 个文件";
+    document.getElementById("pending-bulk-count").textContent = "已选 " + pendingCount + " 组";
+    var unmatchedAll = document.getElementById("unmatched-select-all");
+    unmatchedAll.checked = !!rows.length && unmatchedCount === rows.length;
+    unmatchedAll.indeterminate = unmatchedCount > 0 && unmatchedCount < rows.length;
+    var pendingAll = document.getElementById("pending-select-all");
+    pendingAll.checked = !!pendingActive.length && pendingCount === pendingActive.length;
+    pendingAll.indeterminate = pendingCount > 0 && pendingCount < pendingActive.length;
+    fillBulkTargets(document.getElementById("unmatched-bulk-target"), "选择目标组");
+    fillBulkTargets(document.getElementById("pending-bulk-target"), "选择目标组");
+    var hasGroups = !!groups.length;
+    document.getElementById("unmatched-bulk-join").disabled = !unmatchedCount || !hasGroups;
+    document.getElementById("unmatched-bulk-target").disabled = !unmatchedCount || !hasGroups;
+    document.getElementById("unmatched-bulk-create").disabled = !unmatchedCount;
+    document.getElementById("unmatched-bulk-delete").disabled = !unmatchedCount;
+    document.getElementById("pending-bulk-merge").disabled = !pendingCount || !hasGroups;
+    document.getElementById("pending-bulk-target").disabled = !pendingCount || !hasGroups;
+    document.getElementById("pending-bulk-promote").disabled = !pendingCount;
+    document.getElementById("pending-bulk-delete").disabled = !pendingCount;
+  }
+
+  function renderGroups() {
+    var groupList = document.getElementById("group-list");
+    groupList.innerHTML = "";
+    if (!groups.length) {
+      var empty = document.createElement("div");
+      empty.className = "helptext";
+      empty.textContent = "没有配成的组，可从待确认组设为新组，或从未配对区新建组。";
+      groupList.appendChild(empty);
+    }
+    groups.forEach(function (group, i) {
+      groupList.appendChild(renderGroupCard(group, i));
+    });
+    renderPending();
+    renderUnmatched();
+    renderDuplicates();
+    renderBulkBars();
+    renderReport();
+    scheduleGroupCheck();
+    scheduleSaveState();
+  }
+
+  var SUBMIT_MODAL = document.getElementById("submit-modal");
+  var SUBMIT_FORM = document.getElementById("submit-confirm-form");
+  var SUBMIT_TITLE = document.getElementById("submit-modal-title");
+  var SUBMIT_CONTEXT = document.getElementById("submit-context");
+  var SUBMIT_CONFIRM = document.getElementById("submit-confirm");
+  var SUBMIT_CANCEL = document.getElementById("submit-cancel");
+  var TARGET_CONFIRM = document.getElementById("submit-target-confirm");
+  var TARGET_NAME = document.getElementById("submit-target-name");
+  var UNVIEWED_ROW = document.getElementById("submit-unviewed-row");
+  var UNVIEWED_CONFIRM = document.getElementById("submit-unviewed-confirm");
+  var submitCountdown = null;
+  var submitCountdownDone = false;
+  var submitting = false;
+
+  function optionText(select) {
+    return select && select.selectedIndex >= 0
+      ? select.options[select.selectedIndex].textContent.trim()
+      : "";
+  }
+  function confirmRow(label, text) {
+    var row = document.createElement("div");
+    row.className = "confirm-row";
+    var key = document.createElement("span");
+    key.className = "confirm-label";
+    key.textContent = label;
+    var value = document.createElement("span");
+    value.className = "confirm-value";
+    value.textContent = text;
+    row.appendChild(key);
+    row.appendChild(value);
+    return row;
+  }
+  function groupTotal(field) {
+    return groups.reduce(function (total, group) {
+      var amount = parseFloat((group[field] || "").trim());
+      return total + (isNaN(amount) ? 0 : amount);
+    }, 0);
+  }
+
+  // 组内尚未在审查浮层中查看过的文件数。全部查看过时确认框不提示
+  function unviewedInGroups() {
+    var seen = new Set();
+    var count = 0;
+    groups.forEach(function (group) {
+      groupMembers(group).forEach(function (card) {
+        if (seen.has(card._fileId)) return;
+        seen.add(card._fileId);
+        if (!reviewedCard(card)) count++;
+      });
+    });
+    return count;
+  }
+
+  // 倒计时结束、勾选目标确认且（无需或有勾选）未查看确认后才放行
+  function syncSubmitConfirm() {
+    if (submitting) return;
+    var needsUnviewed = !UNVIEWED_ROW.hidden;
+    SUBMIT_CONFIRM.disabled = !(
+      submitCountdownDone
+      && TARGET_CONFIRM.checked
+      && (!needsUnviewed || UNVIEWED_CONFIRM.checked)
+    );
+  }
+
+  function submitButtonLabel() {
+    return "确认提交到 " + (selectedBatchLabel() || "当前批次");
+  }
+
+  function startSubmitCountdown() {
+    clearInterval(submitCountdown);
+    var left = 5;
+    var label = submitButtonLabel();
+    submitCountdownDone = false;
+    SUBMIT_CONFIRM.disabled = true;
+    SUBMIT_CONFIRM.textContent = label + "（" + left + " 秒）";
+    submitCountdown = setInterval(function () {
+      left -= 1;
+      if (left > 0) {
+        SUBMIT_CONFIRM.textContent = label + "（" + left + " 秒）";
+        return;
+      }
+      clearInterval(submitCountdown);
+      submitCountdown = null;
+      submitCountdownDone = true;
+      SUBMIT_CONFIRM.textContent = label;
+      syncSubmitConfirm();
+    }, 1000);
+  }
+
+  function updateSubmitModalTarget() {
+    var batchName = selectedBatchLabel();
+    var groupName = selectedGroupName();
+    SUBMIT_TITLE.textContent = "即将提交 " + groups.length + " 条到 " + targetLabel();
+    TARGET_NAME.textContent = groupName + " · " + batchName;
+    SUBMIT_CONFIRM.textContent = submitButtonLabel();
+  }
+
+  function resetTargetConfirmation() {
+    if (TARGET_CONFIRM.checked) TARGET_CONFIRM.checked = false;
+    if (!SUBMIT_MODAL.hidden) syncSubmitConfirm();
+  }
+
+  // 目标变化：文案同步、勾选与倒计时重置、记住新的完整目标
+  function saveTargetMemory() {
+    var batch = selectedBatchId();
+    if (!batch) return;
+    csrfFetch(targetUrl, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({group: selectedGroupId(), batch: batch})
+    }).catch(function () {});
+  }
+
+  function handleTargetChange() {
+    updateSingleSubmitLink();
+    // 目标有无决定提交按钮可否点击，重绘按钮文案与禁用状态
+    renderSubmit();
+    // 用户改选目标后，恢复会话时的差异提示不再成立
+    var mismatch = document.getElementById("target-mismatch");
+    if (mismatch) mismatch.hidden = true;
+    // 未配置识别服务时页面没有确认框，只需记住目标
+    if (!SUBMIT_MODAL) {
+      saveTargetMemory();
+      return;
+    }
+    if (!SUBMIT_MODAL.hidden) {
+      updateSubmitModalTarget();
+      startSubmitCountdown();
+    }
+    resetTargetConfirmation();
+    saveTargetMemory();
+    // 配对快照也记当前目标，刷新时不会退回旧批次
+    scheduleSaveState();
+  }
+
+  function openSubmitModal() {
+    var groupName = selectedGroupName() || SUBMIT_FORM.dataset.groupName || "—";
+    var batchName = selectedBatchLabel();
+    var unviewed = unviewedInGroups();
+    SUBMIT_TITLE.textContent = "即将提交 " + groups.length + " 条到 " + targetLabel();
+    TARGET_NAME.textContent = groupName + " · " + batchName;
+    SUBMIT_CONTEXT.innerHTML = "";
+    SUBMIT_CONTEXT.appendChild(confirmRow("组", groupName));
+    SUBMIT_CONTEXT.appendChild(confirmRow("批次", batchName));
+    SUBMIT_CONTEXT.appendChild(confirmRow("组数", groups.length + " 组"));
+    SUBMIT_CONTEXT.appendChild(confirmRow("实付款合计", "¥" + groupTotal("actual").toFixed(2)));
+    SUBMIT_CONTEXT.appendChild(confirmRow("发票合计", "¥" + groupTotal("invoice").toFixed(2)));
+    if (unviewed) SUBMIT_CONTEXT.appendChild(confirmRow("未查看文件", unviewed + " 个"));
+    UNVIEWED_ROW.hidden = unviewed === 0;
+    UNVIEWED_CONFIRM.checked = false;
+    TARGET_CONFIRM.checked = false;
+    SUBMIT_CANCEL.disabled = false;
+    SUBMIT_CONFIRM.disabled = true;
+    SUBMIT_CONFIRM.textContent = submitButtonLabel();
+    SUBMIT_MODAL.hidden = false;
+    setBackdropInert(true, [SUBMIT_MODAL]);
+    startSubmitCountdown();
+    // 焦点移入对话框，避免回车落在遮罩背后的提交按钮上
+    SUBMIT_CANCEL.focus();
+  }
+
+  function closeSubmitModal() {
+    clearInterval(submitCountdown);
+    submitCountdown = null;
+    SUBMIT_MODAL.hidden = true;
+    setBackdropInert(false);
+    // 先恢复按钮再还焦点，对禁用元素 focus 不生效
+    renderSubmit();
+    document.getElementById("submit-button").focus({preventScroll: true});
+  }
+
+  function planGroups() {
+    return groups.map(function (group) {
+      return {
+        title: (group.title || "").trim(),
+        category: parseInt(group.categoryId, 10),
+        actual_amount: parseFloat((group.actual || "").trim()),
+        invoice_amount: (group.invoice || "").trim() === "" ? null : parseFloat(group.invoice),
+        // 无代传权的组不发送付款人字段，服务端按上传者本人记账。
+        // 从可代传组切过来时旧值保留在页面状态里，切回去仍可用
+        payer_name: canAssignPayer ? (group.payerName || "").trim() : "",
+        payer_user: canAssignPayer ? (group.payerUserId || null) : null,
+        files: groupMembers(group).map(function (card) {
+          return {
+            file_id: card._fileId,
+            kind: kindOf(card),
+            amount: number(card),
+            order_no: value(card, "order_no"),
+            merchant_no: value(card, "merchant_no"),
+            invoice_no: value(card, "invoice_no"),
+            items_summary: kindOf(card) === "item" ? value(card, "items_summary")
+              : ((card._ocr && card._ocr.items_summary) || ""),
+            ocr: card._ocr && Object.keys(card._ocr).length ? JSON.stringify(card._ocr) : ""
+          };
+        })
+      };
+    });
+  }
+
+  function submitGroups() {
+    submitting = true;
+    var button = document.getElementById("submit-button");
+    button.disabled = true;
+    button.textContent = "提交中…";
+    SUBMIT_CONFIRM.disabled = true;
+    SUBMIT_CONFIRM.textContent = "提交中…";
+    SUBMIT_CANCEL.disabled = true;
+    var batch = selectedBatchId();
+    fetch(submitUrl, {
+      method: "POST",
+      credentials: "same-origin",
+      redirect: "manual",
+      headers: {"X-CSRFToken": csrf, "Content-Type": "application/json"},
+      body: JSON.stringify({session_id: sessionId, groups: planGroups(), group: selectedGroupId(),
+                            batch: batch})
+    })
+      .then(function (resp) {
+        // 成功后 302 跳到看板：manual 不跟随跳转，保住 messages 只在落地页渲染一次
+        if (resp.type === "opaqueredirect") {
+          window.location.href = batch
+            ? boardUrl + "?batch=" + encodeURIComponent(batch)
+            : boardUrl;
+          return null;
+        }
+        return resp.json().then(function (payload) { throw new Error(payload.error || "提交失败"); });
+      })
+      .catch(function (err) {
+        submitting = false;
+        SUBMIT_CANCEL.disabled = false;
+        closeSubmitModal();
+        showError(err && err.message ? err.message : "提交请求失败，请重试");
+        renderSubmit();
+      });
+  }
+
+  SUBMIT_CANCEL.addEventListener("click", function () {
+    if (!submitting) closeSubmitModal();
+  });
+  UNVIEWED_CONFIRM.addEventListener("change", syncSubmitConfirm);
+  TARGET_CONFIRM.addEventListener("change", syncSubmitConfirm);
+  SUBMIT_MODAL.addEventListener("click", function (e) {
+    if (e.target === SUBMIT_MODAL && !submitting) closeSubmitModal();
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && !SUBMIT_MODAL.hidden && !submitting) closeSubmitModal();
+  });
+  SUBMIT_FORM.addEventListener("submit", function (e) {
+    e.preventDefault();
+    if (submitting || SUBMIT_CONFIRM.disabled) return;
+    submitGroups();
+  });
+
+  document.getElementById("submit-button").addEventListener("click", function () {
+    if (this.disabled || submitting) return;
+    if (!selectedBatchId()) {
+      showError("请先选择或创建批次，再提交。");
+      return;
+    }
+    if (!reportAvailable()) {
+      showError(agentRunning ? "配对智能体仍在处理，请等配对报告生成后再提交。" : "文件仍在识别，请稍后再提交。");
+      return;
+    }
+    if (!reportConfirmed) {
+      var reportHint = document.getElementById("report-confirm-hint");
+      if (reportHint) {
+        reportHint.className = "helptext report-warn";
+        reportHint.textContent = "请先核对以下报告并勾选确认，再提交。";
+      }
+      focusBlock(document.getElementById("report-section"));
+      return;
+    }
+    if (!groups.length) {
+      showError("没有可提交的组：请从待确认组设为新组，或从未配对区新建组。");
+      return;
+    }
+    // 点击时列出每组缺什么，并定位到第一个问题组
+    var problems = [];
+    groups.forEach(function (group, i) {
+      var issues = groupIssues(group);
+      if (issues.length) problems.push("组 " + (i + 1) + "：" + issues.join("、"));
+    });
+    if (problems.length) {
+      showError("还有 " + problems.length + " 个组待补：" + problems.join("；") + "。");
+      var first = groups.findIndex(function (group) { return !groupValid(group); });
+      focusBlock(document.querySelectorAll("#group-list .group-card")[first]);
+      return;
+    }
+    openSubmitModal();
+  });
+
+  var restoreNode = document.getElementById("restore-data");
+  var restorePayload = restoreNode ? JSON.parse(restoreNode.textContent) : null;
+  initialTarget = captureTarget();
+  if (restorePayload && restorePayload.session_id
+    && (restorePayload.files || []).length && !sessionId) {
+    restoreFrom(restorePayload);
+  } else {
+    refreshSummary();
+  }
+})();
+</script>
+{% endif %}
+{% endblock %}
+{% block overlays %}
+{% if vision_configured %}
+<div id="submit-modal" role="dialog" aria-modal="true" aria-labelledby="submit-modal-title" hidden>
+  <form id="submit-confirm-form" data-group-name="{{ selected_group.name }}">
+    <h3 id="submit-modal-title">即将提交</h3>
+    <div class="confirm-list" id="submit-context"></div>
+    <label class="report-confirm" id="submit-target-row"><input type="checkbox" id="submit-target-confirm"> 我确认目标批次是 <span id="submit-target-name"></span></label>
+    <label class="report-confirm" id="submit-unviewed-row" hidden><input type="checkbox" id="submit-unviewed-confirm"> 未查看的文件我已确认过，仍然提交</label>
+    <div class="review-actions">
+      <button type="button" class="secondary" id="submit-cancel">取消</button>
+      <button type="submit" id="submit-confirm" disabled>确认提交</button>
+    </div>
+  </form>
+</div>
+<div id="inspect-overlay" role="dialog" aria-modal="true" aria-labelledby="inspect-title" tabindex="-1" hidden>
+  <div class="inspect-shell">
+    <header class="inspect-bar">
+      <h3 id="inspect-title">审查票据</h3>
+      <div class="inspect-progress" id="inspect-progress">已查看 0 / 共 0</div>
+      <label class="inspect-filter"><input type="checkbox" id="inspect-unviewed-only"> 只看未查看</label>
+      <button type="button" class="small secondary" id="inspect-queue-toggle" aria-expanded="true">收起队列</button>
+      <button type="button" class="small secondary" id="inspect-close">关闭</button>
+    </header>
+    <div class="inspect-layout" id="inspect-layout">
+      <nav class="inspect-queue" id="inspect-queue" aria-label="审查队列"></nav>
+      <section class="inspect-main">
+        <div class="inspect-thumbs" id="inspect-thumbs" hidden></div>
+        <div class="inspect-stage" id="inspect-stage">
+          <div class="inspect-canvas" id="inspect-canvas"></div>
+        </div>
+        <div class="inspect-toolbar">
+          <button type="button" class="small secondary" id="inspect-first">上一组</button>
+          <button type="button" class="small secondary" id="inspect-prev">上一张</button>
+          <span class="inspect-counter" id="inspect-counter"></span>
+          <button type="button" class="small secondary" id="inspect-next">下一张</button>
+          <button type="button" class="small secondary" id="inspect-last">下一组</button>
+          <span class="inspect-zoom">
+            <button type="button" class="small secondary" id="inspect-zoom-out" aria-label="缩小">−</button>
+            <button type="button" class="small secondary" id="inspect-zoom-fit">适应窗口</button>
+            <button type="button" class="small secondary" id="inspect-zoom-actual">原始大小</button>
+            <button type="button" class="small secondary" id="inspect-zoom-in" aria-label="放大">+</button>
+          </span>
+        </div>
+        <div class="inspect-fields" id="inspect-fields"></div>
+      </section>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,116 @@
+{% extends "admin/base_site.html" %}
+{% load i18n admin_urls %}
+
+{% block title %}删除批次 {{ batch.name }} | {{ site_title|default:_('Django site admin') }}{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+<a href="{% url 'admin:index' %}">首页</a>
+&rsaquo; <a href="{% url 'admin:app_list' app_label=opts.app_label %}">{{ opts.app_config.verbose_name }}</a>
+&rsaquo; <a href="{% url opts|admin_urlname:'changelist' %}">{{ opts.verbose_name_plural|capfirst }}</a>
+&rsaquo; 删除批次
+</div>
+{% endblock %}
+
+{% block content %}
+<div id="content-main">
+  <h1>删除批次</h1>
+
+  {% if blocker %}
+    <p class="errornote">{{ blocker }}</p>
+    <p><a href="{% url 'admin:core_batch_change' batch.pk %}">返回批次</a></p>
+  {% else %}
+    <div class="module">
+      <h2>批次信息</h2>
+      <table>
+        <tr><th>批次全名</th><td><pre>{{ batch.name }}</pre></td></tr>
+        <tr><th>组</th><td>{{ batch.group.name }}</td></tr>
+        <tr><th>创建人</th><td>{{ created_by_label }}</td></tr>
+        <tr><th>创建时间</th><td>{{ batch.created_at|date:"Y-m-d H:i" }}</td></tr>
+        <tr><th>状态</th><td>{{ batch.status_label }}</td></tr>
+        <tr><th>条目数</th><td>{{ summary.item_count }}</td></tr>
+        <tr><th>金额合计</th><td>{{ summary.amount_total }}</td></tr>
+        <tr><th>附件记录数</th><td>{{ summary.attachment_count }}（有文件 {{ summary.attachment_names|length }} 条）</td></tr>
+      </table>
+    </div>
+
+    <div class="module">
+      <h2>全部条目</h2>
+      {% if items %}
+        <table>
+          <thead>
+            <tr>
+              <th>序号</th>
+              <th>付款人</th>
+              <th>明细</th>
+              <th>类别</th>
+              <th>实付款</th>
+              <th>审核状态</th>
+              <th>结算状态</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in items %}
+              <tr>
+                <td>{{ forloop.counter }}</td>
+                <td>{{ item.payer_name }}</td>
+                <td>{{ item.title }}</td>
+                <td>{{ item.category.name }}</td>
+                <td>{{ item.actual_amount }}</td>
+                <td>{{ item.get_status_display }}</td>
+                <td>{{ item.get_settlement_status_display }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% else %}
+        <p>该批次没有条目。</p>
+      {% endif %}
+    </div>
+
+    <div class="module">
+      <h2>附件文件名</h2>
+      {% if summary.attachment_names %}
+        <ul>
+          {% for name in summary.attachment_names %}
+            <li>{{ name }}</li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p>该批次没有带文件的附件。</p>
+      {% endif %}
+    </div>
+
+    <p>
+      删除后批次、条目与附件记录立即消失，不能恢复。系统先把批次导出到
+      <code>{{ snapshot_dir }}</code>，快照生成失败时不会删除任何记录。
+      附件原始文件保留 30 天后由运维清理，快照与批次删除留痕长期保留。
+    </p>
+
+    {% if error %}
+      <p class="errornote">{{ error }}</p>
+    {% endif %}
+
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="token" value="{{ token }}">
+      <fieldset class="module aligned">
+        <div class="form-row">
+          <label for="id_confirm_name">输入上方显示的批次全名（含空格）以确认：</label>
+          <input type="text" name="confirm_name" id="id_confirm_name" autocomplete="off" required>
+        </div>
+        <div class="form-row">
+          <label>
+            <input type="checkbox" name="confirmed" value="yes" required>
+            我确认删除该批次及其全部条目与附件记录，删除后不能恢复。
+          </label>
+        </div>
+      </fieldset>
+      <div class="submit-row">
+        <input type="submit" value="删除批次" class="deletelink">
+        <a href="{% url 'admin:core_batch_change' batch.pk %}" class="button cancel-link">取消</a>
+      </div>
+    </form>
+  {% endif %}
+</div>
+{% endblock %}

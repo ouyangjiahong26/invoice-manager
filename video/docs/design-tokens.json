@@ -1,0 +1,31 @@
+{
+  "transitions": [
+    { "name": "硬切", "maxFrames": 0 },
+    { "name": "白闪", "maxFrames": 10 },
+    { "name": "叠化", "maxFrames": 8 },
+    { "name": "轻推", "maxFrames": 6 },
+    { "name": "淡出", "maxFrames": 12 }
+  ],
+  "colors": [
+    { "token": "--background", "value": "#ffffff" },
+    { "token": "--foreground", "value": "#18181b" },
+    { "token": "--muted-foreground", "value": "#71717a" },
+    { "token": "--muted-foreground-strong", "value": "#52525b" },
+    { "token": "--muted", "value": "#f4f4f5" },
+    { "token": "--border", "value": "#e4e4e7" },
+    { "token": "--border-strong", "value": "#d4d4d8" },
+    { "token": "--primary", "value": "#18181b" },
+    { "token": "--success", "value": "#047857" },
+    { "token": "--success-bg", "value": "#ecfdf5" },
+    { "token": "--success-border", "value": "#a7f3d0" },
+    { "token": "--warning", "value": "#b45309" },
+    { "token": "--warning-bg", "value": "#fffbeb" },
+    { "token": "--warning-border", "value": "#fde68a" },
+    { "token": "--danger", "value": "#b91c1c" },
+    { "token": "--danger-bg", "value": "#fef2f2" },
+    { "token": "--danger-border", "value": "#fecaca" },
+    { "token": "--info", "value": "#1d4ed8" },
+    { "token": "--info-bg", "value": "#eff6ff" },
+    { "token": "--info-border", "value": "#bfdbfe" }
+  ]
+}

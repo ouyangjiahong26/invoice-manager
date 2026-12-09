@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 使用问题与部署求助
+    url: https://github.com/ouyangjiahong26/invoice-manager/discussions
+    about: 不确定是不是 bug、部署遇到问题或想讨论用法时，先在这里问。
+  - name: 私密漏洞报告
+    url: https://github.com/ouyangjiahong26/invoice-manager/security
+    about: 安全问题请走私密漏洞报告，不要开公开 issue。

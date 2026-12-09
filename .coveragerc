@@ -1,0 +1,11 @@
+[run]
+parallel = true
+concurrency = multiprocessing
+omit =
+    core/migrations/*
+    core/tests.py
+    core/tests_oidc.py
+    manage.py
+
+[report]
+show_missing = True

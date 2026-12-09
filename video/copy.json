@@ -1,0 +1,24 @@
+{
+  "brand": {
+    "name": "报销管理系统",
+    "sub": "invoice-manager",
+    "tagline": "报销这件事，交给表格和流程。"
+  },
+  "shots": [
+    { "id": "open-mask", "caption": null },
+    { "id": "board-tour", "caption": "一个批次，一张表，票据各归其位。" },
+    { "id": "upload-deal", "caption": "整批拖进来，混合票据一起提交。" },
+    { "id": "recognize", "caption": "每张票据自动识别类型、金额与单号。" },
+    { "id": "converge", "caption": "发票、支付、退款按单号与金额自动成组。" },
+    { "id": "groups-embed", "caption": "成组结果先给你看，确认后才写入。" },
+    { "id": "agent-log", "caption": "配不上的，智能体多轮重读再配一次。" },
+    { "id": "submit-confirm", "caption": "整批提交，金额当场对平。" },
+    { "id": "filter", "caption": "在表格里筛选、搜索、看金额汇总。" },
+    { "id": "review", "caption": "行内改审核状态，批语必须写清楚。" },
+    { "id": "settle", "caption": "到账逐条登记，全部结清自动归档。" },
+    { "id": "export", "caption": "一键导出 Excel 汇总与票据 zip。" },
+    { "id": "stamp", "caption": "每张发票首页带平台单号，序号可对。" },
+    { "id": "tagline", "caption": "报销这件事，交给表格和流程。" },
+    { "id": "outro", "caption": null }
+  ]
+}

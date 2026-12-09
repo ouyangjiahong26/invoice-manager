@@ -1,0 +1,3 @@
+# 仓库内统一存 LF，检出按平台转换；markdown 强制 LF，写作标准校验依赖
+* text=auto
+*.md text eol=lf

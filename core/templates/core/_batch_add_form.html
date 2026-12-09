@@ -1,0 +1,11 @@
+<details class="new-batch {{ extra_class }}">
+{% include "core/_batch_add_summary.html" %}
+  <form method="post" action="{% url 'batch_add' %}">
+    {% csrf_token %}
+    <select name="group" required aria-label="组">
+      {% for group in creatable_groups %}<option value="{{ group.pk }}">{{ group.name }}</option>{% endfor %}
+    </select>
+    <input type="text" name="name" maxlength="100" required placeholder="批次名称">
+    <button type="submit" class="secondary small">创建</button>
+  </form>
+</details>
