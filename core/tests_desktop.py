@@ -130,5 +130,10 @@ class DesktopBootstrapTest(TestCase):
                 mock.patch("core.management.commands.desktop_serve.call_command") as run,
             ):
                 self._bootstrap()
-                run.assert_not_called()
+                # 迁移与静态文件收集每次启动都执行，账号与演示数据只在首启生成
+                run.assert_any_call("migrate", interactive=False)
+                run.assert_any_call("collectstatic", interactive=False, verbosity=0)
+                self.assertFalse(
+                    any(c.args and c.args[0] == "seed_demo_data" for c in run.call_args_list)
+                )
                 self.assertFalse(User.objects.filter(username="admin").exists())

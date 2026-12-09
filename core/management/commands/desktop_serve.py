@@ -1,10 +1,11 @@
 """桌面端原型的服务入口：初始化数据目录，然后在回环端口提供本地服务。
 
 由 desktop/entry.py 调用（PyInstaller 打包后的 sidecar 与开发态共用）。
-首次启动完成数据目录初始化：建目录、执行迁移、收集静态文件、生成本地
-管理员账号并写入凭据文件、生成演示数据。之后在 127.0.0.1:<端口> 上以
-runserver --insecure --noreload 提供服务。桌面壳异常退出会关闭 stdin
-管道，看门狗线程读到 EOF 就退出进程，避免残留孤儿服务。
+每次启动都执行迁移与静态文件收集，升级安装后的新迁移在下次启动生效；
+首次启动额外生成本地管理员账号（写入凭据文件）与演示数据，完成后写
+标记文件。之后在 127.0.0.1:<端口> 上以 runserver --insecure --noreload
+提供服务。桌面壳异常退出会关闭 stdin 管道，看门狗线程读到 EOF 就退出
+进程，避免残留孤儿服务。
 """
 
 import os
@@ -37,9 +38,14 @@ def start_stdin_watchdog(fd: int = 0) -> bool:
     """启动看门狗线程：stdin 管道读到 EOF 就退出进程。返回是否启用。"""
 
     def _watch() -> None:
-        with contextlib.suppress(OSError):
-            os.read(fd, 1)
-        os._exit(0)
+        # 只有 EOF（父进程已死或管道关闭）才退出；父进程写来的数据不触发退出
+        while True:
+            try:
+                data = os.read(fd, 1)
+            except OSError:
+                os._exit(0)
+            if not data:
+                os._exit(0)
 
     if not stdin_is_pipe(fd):
         return False
@@ -67,13 +73,14 @@ class Command(BaseCommand):
     def _bootstrap(self):
         data_dir = Path(settings.DATA_DIR)
         marker = data_dir / BOOTSTRAP_MARKER
-        if marker.exists():
-            return
         data_dir.mkdir(parents=True, exist_ok=True)
         Path(settings.MEDIA_ROOT).mkdir(parents=True, exist_ok=True)
-        self.stdout.write("首次启动：初始化数据目录")
+        # 迁移与静态文件收集每次启动都执行：升级安装后，新迁移在下次启动生效
         call_command("migrate", interactive=False)
         call_command("collectstatic", interactive=False, verbosity=0)
+        if marker.exists():
+            return
+        self.stdout.write("首次启动：生成本地管理员与演示数据")
         self._ensure_admin()
         call_command("seed_demo_data", "--force")
         marker.write_text("desktop bootstrap ok\n", encoding="utf-8")

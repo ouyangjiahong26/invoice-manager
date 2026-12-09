@@ -30,6 +30,11 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--port", type=int, default=0, help="HTTP 端口，0 表示自动选择")
     args = parser.parse_args(argv)
 
+    # PyInstaller 把 config 与 core 冻结进包内，无需仓库路径。开发态补上仓库根，
+    # 且要先于任何 config 导入，否则开发态找不到包。
+    if not getattr(sys, "frozen", False):
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
     from config.desktop import default_data_dir
 
     raw = (os.environ.get("INVOICE_DATA_DIR") or "").strip()
@@ -40,10 +45,6 @@ def main(argv: list[str]) -> int:
     os.environ["INVOICE_DATA_DIR"] = str(data_dir)
     if args.port:
         os.environ["INVOICE_DESKTOP_PORT"] = str(args.port)
-
-    # PyInstaller 把 config 与 core 冻结进包内，无需仓库路径。开发态补上仓库根。
-    if not getattr(sys, "frozen", False):
-        sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
     import django
 

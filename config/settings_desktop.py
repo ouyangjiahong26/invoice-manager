@@ -62,4 +62,6 @@ OIDC_CLIENT_SECRET = ""
 PROMO_GATE_ENABLED = False
 FEEDBACK_ENABLED = False
 ASSISTANT_ENABLED = False
-DEEPSEEK_API_KEY = ""
+# 模型密钥沿用 config.settings 对 DEEPSEEK_API_KEY 环境变量的读取，不在此
+# 覆盖：用户自备密钥时识别与配对可用，未配置时批量提交页走“未配置识别
+# 服务”分支，这是桌面端的降级方式。
