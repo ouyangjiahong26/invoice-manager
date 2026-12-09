@@ -13,7 +13,7 @@ from django.core.exceptions import ImproperlyConfigured
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 # 顶栏展示的版本号。发布提交同时更新此值与 CHANGELOG.md 的最新版本段，测试会拦住漂移。
-APP_VERSION = "1.17.1"
+APP_VERSION = "1.17.2"
 
 # 看板更新公告与版本页里的代码仓库入口。留空时不渲染仓库链接（ADR-0049）。
 APP_REPO_URL = os.environ.get("APP_REPO_URL", "").strip().rstrip("/")
