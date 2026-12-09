@@ -10,6 +10,8 @@ permissions:
   actions: write
   contents: read
   pull-requests: read
+  # 把必需检查结论写成 commit status
+  statuses: write
 
 jobs:
   dispatch:
@@ -68,11 +70,29 @@ jobs:
             echo "没有找到派发的 run" >&2
             exit 1
           fi
-          gh run watch "$run_id" --repo "$GITHUB_REPOSITORY" --exit-status --interval 15 \
-            || { echo "派发的 CI 未通过" >&2; exit 1; }
-          for job in lint check test; do
+          # 只等必需的三个作业，精确名匹配；骨架作业不进门槛。
+          required="lint check test"
+          deadline=$(( $(date +%s) + 900 ))
+          pending="$required"
+          while [ -n "$pending" ] && [ "$(date +%s)" -lt "$deadline" ]; do
+            pending=""
+            all_done=1
+            for job in $required; do
+              conclusion="$(gh run view "$run_id" --repo "$GITHUB_REPOSITORY" --json jobs \
+                --jq ".jobs[] | select(.name == \"$job\") | .conclusion" | head -n1)"
+              case "$conclusion" in
+                success) ;;
+                failure|"") exit 1 ;;
+                *) all_done=0; pending="$pending $job" ;;
+              esac
+            done
+            [ "$all_done" = 1 ] && pending=""
+            [ -n "$pending" ] && sleep 15
+          done
+          [ -z "$pending" ] || { echo "必需作业超时未完成:$pending" >&2; exit 1; }
+          for job in $required; do
             conclusion="$(gh run view "$run_id" --repo "$GITHUB_REPOSITORY" --json jobs \
-              --jq ".jobs[] | select(.name | startswith(\"$job\")) | .conclusion" | head -n1)"
+              --jq ".jobs[] | select(.name == \"$job\") | .conclusion" | head -n1)"
             state="success"; [ "$conclusion" = "success" ] || state="failure"
             gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" \
               -f state="$state" -f context="$job" \
