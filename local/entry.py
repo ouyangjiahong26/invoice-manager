@@ -144,16 +144,19 @@ def main(argv: list[str]) -> int:
     try:
         import django
 
+        # 服务路径要先定端口：settings_local 在导入时读取 INVOICE_PORT 生成
+        # CSRF 来源，必须在 django.setup() 之前落进环境变量。口令重置不选
+        # 端口也不写 INVOICE_PORT，凭据里省略服务地址行。
+        if not args.reset_admin_password:
+            port = args.port if args.port > 0 else pick_free_port()
+            os.environ["INVOICE_PORT"] = str(port)
+            if not args.no_browser:
+                os.environ["INVOICE_OPEN_BROWSER"] = "1"
+
         django.setup()
 
-        # 口令重置不选端口也不写 INVOICE_PORT，凭据里省略服务地址行
         if args.reset_admin_password:
             return _reset_password(data_dir)
-
-        port = args.port if args.port > 0 else pick_free_port()
-        os.environ["INVOICE_PORT"] = str(port)
-        if not args.no_browser:
-            os.environ["INVOICE_OPEN_BROWSER"] = "1"
 
         from django.core.management import execute_from_command_line
 
