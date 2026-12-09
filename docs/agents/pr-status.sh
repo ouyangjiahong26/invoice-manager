@@ -135,9 +135,10 @@ wait_checks() {
         head=$new_head
         continue 2
       fi
-      payload=$(gh api "repos/$repo/commits/$head/status" \
-        --jq '[.statuses[] | {key: .context, value: .state}] | from_entries') \
-        || { echo "Failed to read commit statuses" >&2; exit 1; }
+      # 本仓库的检查由 Actions 写 check runs，不写 commit status。
+      payload=$(gh api "repos/$repo/commits/$head/check-runs?per_page=100" \
+        --jq '[.check_runs[] | {key: .name, value: (if .status != "completed" then "pending" elif .conclusion == "success" then "success" else .conclusion end)}] | from_entries') \
+        || { echo "Failed to read check runs" >&2; exit 1; }
       missing=""
       failed=""
       for ctx in "${required[@]}"; do

@@ -17,7 +17,7 @@ Django 6.1 项目，项目配置包 `config`，唯一 app `core`，全函数视�
   │                     ├─ item_split：未上报批次按发票拆成两条目，实付按发票净额（发票合计减优惠加扣款）比例分摊，绑定到被移出发票的调整随发票移动，两条目共享 split_group，校验按组汇总
   │                     ├─ item_field_update/item_bulk_category/item_reorder/batch_add/batch_report/batch_withdraw/batch_unarchive：表格行内单字段保存 / 批量改类别（整批可编辑才执行，落到目标类别末尾） / staff 类别内拖拽调序 / staff 或自助组成员选组建批 / 上报批次 / 撤回上报 / 解除归档
   │                     ├─ item_settlement：行内与侧边栏更新条目结算（到账日期、财务退回、不再上报），结清自动归档
-  │                     ├─ item_review：批次创建者、上传者或 staff 改审核状态，批语必填
+  │                     ├─ item_review：批次创建者、上传者或 staff 改审核状态，审核意见必填
   │                     ├─ attachment_update/attachment_delete：已保存附件行内编辑/删除
   │                     ├─ file_serve：/items/attachments/<pk>/file/ 鉴权下发（ADR-0002），限本组、付款人本人或管理员
   │                     ├─ prefill：附件文件送 DeepSeek 识别，结果回填 JSON（无状态），PDF/图片按内容魔数分流（ADR-0011），PDF 按页路由：文本页走文本接口、扫描页渲染成图，页数 10 页与文本量 20000 字超限拒绝并提示拆分，一个文件多张发票或多种票据类型标存疑提示拆页（ADR-0051）；PDFium 调用在进程内互斥锁内串行化、模型调用不占锁（ADR-0045）

@@ -38,9 +38,9 @@ AI 贡献标记：AI 提交的 issue 与 PR 标题以 `[AI Generated][<类型>]`
 
 ## 评审与 CI
 
-- 评审：由维护者人工审查，没有自动评审 bot。
-- CI：`.github/workflows/ci.yml` 跑 lint、check、test 三个作业，test 用 PostgreSQL 16。
-- 合并门槛：CI 通过后由维护者合并。
+- 评审：由 `cislunarspace-bot` 评审，结论以 review 形式提交，`## 结论` 下给“可以合并”或“改掉”。
+- CI：`.github/workflows/ci.yml` 跑 lint、check、test 三个作业，test 用 PostgreSQL 16。PR 推送不自动启动，bot 批准后由 `review-gate` 在 PR head 上派发。
+- 合并门槛：bot 批准、派发的 CI 通过、会话全部解决，由维护者 squash 合并。
 
 ## 合并方式
 

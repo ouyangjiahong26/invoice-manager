@@ -485,7 +485,7 @@ class AttachmentSubmissionTests(SubmissionTestCase):
 
     def test_attachment_update_can_switch_to_item_with_summary(self):
         item = self._create_item(self.student)
-        # 保留一份支付侧附件，切换另一份的类型时才不会被缺支付侧闸口拒绝
+        # 保留一份支付侧附件，切换另一份的类型时才不会被缺付款凭证闸口拒绝
         Attachment.objects.create(
             item=item,
             kind=Attachment.KIND_TRANSFER,
@@ -766,7 +766,7 @@ class AmountBackfillTests(SubmissionTestCase):
         return self.client.post(f"/items/{item.pk}/edit/", data)
 
     def _legacy_invoice_only_item(self):
-        """直接建只有发票的存量条目，绕过新建时的缺支付侧闸口。"""
+        """直接建只有发票的存量条目，绕过新建时的缺付款凭证闸口。"""
         item = Item.objects.create(
             owner=self.student,
             uploaded_by=self.student,
@@ -1837,7 +1837,7 @@ class CheckItemTests(SubmissionTestCase):
         self.assertIn("发票附件金额合计与填写的发票金额不一致，请核对", warnings)
 
     def test_transfer_counts_as_payment_side(self):
-        """对公转账凭证按支付侧参与实付款核对，不触发缺支付侧警告。"""
+        """对公转账凭证按支付侧参与实付款核对，不触发缺付款凭证警告。"""
         item = self._item(actual_amount="100.00", invoice_amount="100.00")
         Attachment.objects.create(
             item=item, kind=Attachment.KIND_INVOICE, file="attachments/i.png", amount="100.00"
@@ -1908,7 +1908,7 @@ class CrossItemDuplicateTests(SubmissionTestCase):
         return item
 
     def _approve(self, item):
-        # 判重用例只关心单号，补一份无单号的支付侧附件，避免被缺支付侧闸口先拦下
+        # 判重用例只关心单号，补一份无单号的支付侧附件，避免被缺付款凭证闸口先拦下
         self._ensure_payment_side(item)
         self.client.force_login(self.staff)
         return self.client.post(
@@ -2631,7 +2631,7 @@ class AuditLogTests(SubmissionTestCase):
         item.refresh_from_db()
         self.assertEqual(item.status, Item.STATUS_PENDING)
         messages_text = [str(m) for m in request._messages]
-        self.assertIn("请填写审核批语", messages_text)
+        self.assertIn("请填写审核意见", messages_text)
 
     def test_admin_bulk_approve_skips_duplicates(self):
         first = self._create_item(self.student)
@@ -2763,7 +2763,7 @@ class AuditLogTests(SubmissionTestCase):
             self._admin_change_data(item, status=Item.STATUS_APPROVED),
         )
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "请填写审核批语")
+        self.assertContains(response, "请填写审核意见")
         item.refresh_from_db()
         self.assertEqual(item.status, Item.STATUS_PENDING)
 
@@ -3102,14 +3102,14 @@ class ItemDetailTests(SubmissionTestCase):
         self.assertEqual(response.status_code, 200)
         self.client.force_login(self.student_b)  # 条目侧边栏共享可见
         response = self.client.get(f"/items/{item.pk}/panel/")
-        self.assertContains(response, "批语：抬头不对，请换开")
+        self.assertContains(response, "审核意见：抬头不对，请换开")
         self.assertContains(response, "管理员 · ")
         self.assertContains(response, "由 待审核 改为 审核退回")
 
     def test_panel_has_no_review_block_without_comment(self):
         item = self._create_item(self.student)
         self.client.force_login(self.student)
-        self.assertNotContains(self.client.get(f"/items/{item.pk}/panel/"), "批语：")
+        self.assertNotContains(self.client.get(f"/items/{item.pk}/panel/"), "审核意见：")
 
     def test_panel_requires_login(self):
         item = self._create_item(self.student)
@@ -8249,7 +8249,7 @@ class BoardTableTests(SubmissionTestCase):
         )
         self.client.force_login(self.staff)
         response = self.client.get("/", {"batch": self.batch.pk})
-        self.assertContains(response, "缺支付")
+        self.assertContains(response, "缺凭证")
 
     def test_defaults_to_latest_batch_with_seq(self):
         older = Batch.objects.create(name="旧批次", group=self.group)
@@ -9522,7 +9522,7 @@ class ItemFieldUpdateTests(SubmissionTestCase):
         before = AuditLog.objects.count()
         response = self._post_field(item, "status", "rejected", as_user=self.staff)
         self.assertEqual(response.status_code, 400)
-        self.assertIn("审核批语", response.json()["error"])
+        self.assertIn("审核意见", response.json()["error"])
         item.refresh_from_db()
         self.assertEqual(item.status, Item.STATUS_PENDING)
         self.assertEqual(AuditLog.objects.count(), before)
@@ -9560,7 +9560,7 @@ class ItemFieldUpdateTests(SubmissionTestCase):
         self.assertEqual(log.actor, self.staff)
         self.assertEqual(log.comment, "发票抬头不是清华，请换开")
         self.assertIn(("状态", "由 待审核 改为 审核退回"), log.detail_rows())
-        self.assertIn(("批语", "发票抬头不是清华，请换开"), log.detail_rows())
+        self.assertIn(("审核意见", "发票抬头不是清华，请换开"), log.detail_rows())
 
     def test_category_change_appends_to_end(self):
         other_category = Category.objects.create(name="其他类别", order=5)
@@ -10356,7 +10356,7 @@ class BoardScaleTests(SubmissionTestCase):
 
 
 class ReviewCommentTests(SubmissionTestCase):
-    """审核批语的侧边栏与新建入口（看板行内入口见 ItemFieldUpdateTests）。"""
+    """审核意见的侧边栏与新建入口（看板行内入口见 ItemFieldUpdateTests）。"""
 
     def _panel_data(self, item, **overrides):
         data = {
@@ -10421,7 +10421,7 @@ class ReviewCommentTests(SubmissionTestCase):
             self._panel_data(item, status=Item.STATUS_REJECTED),
         )
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "请填写审核批语")
+        self.assertContains(response, "请填写审核意见")
         item.refresh_from_db()
         self.assertEqual(item.status, Item.STATUS_PENDING)
         self.assertEqual(AuditLog.objects.count(), before)
@@ -10445,10 +10445,10 @@ class ReviewCommentTests(SubmissionTestCase):
         self.client.force_login(self.staff)
         response = self.client.post(
             f"/items/{item.pk}/edit/",
-            self._panel_data(item, review_comment="手滑写的批语"),
+            self._panel_data(item, review_comment="手滑写的审核意见"),
         )
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "批语请留空")
+        self.assertContains(response, "审核意见请留空")
         self.assertEqual(AuditLog.objects.count(), before)
 
     def test_panel_status_change_to_approved_duplicate_blocked(self):
@@ -10476,11 +10476,11 @@ class ReviewCommentTests(SubmissionTestCase):
         )
         response = self.client.post("/items/new/", data)
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "请填写审核批语")
+        self.assertContains(response, "请填写审核意见")
         self.assertFalse(Item.objects.filter(status=Item.STATUS_APPROVED).exists())
 
     def _orphan_item(self):
-        """直接建条目，模拟缺支付侧的存量数据。"""
+        """直接建条目，模拟缺付款凭证的存量数据。"""
         item = Item.objects.create(
             owner=self.student,
             uploaded_by=self.student,
@@ -12851,7 +12851,7 @@ class SelfServiceBatchTests(SubmissionTestCase):
             content_type="application/json",
         )
         self.assertEqual(response.status_code, 400)
-        self.assertIn("请填写审核批语", response.json()["error"])
+        self.assertIn("请填写审核意见", response.json()["error"])
 
     def test_non_creator_member_cannot_review(self):
         _, item = self._review_setup()
@@ -13673,7 +13673,7 @@ class ItemSplitTests(SubmissionTestCase):
         self.assertTrue(any("_对公转账凭证_" in name for name in names), names)
 
     def test_split_group_payment_side_checks_whole_group(self):
-        """拆分出的条目自己没有支付附件，但同组有支付记录，审核不应被缺支付侧拦下。"""
+        """拆分出的条目自己没有支付附件，但同组有支付记录，审核不应被缺付款凭证拦下。"""
         self.assertEqual(self._split().status_code, 200)
         new = self._new_item()
         self.assertFalse(
@@ -14027,7 +14027,7 @@ class BulkCategoryTests(SubmissionTestCase):
 
 
 class BulkReviewTests(SubmissionTestCase):
-    """批量审核通过：共用批语、逐条权限、单号判重、上报批次拒绝。"""
+    """批量审核通过：共用审核意见、逐条权限、单号判重、上报批次拒绝。"""
 
     def setUp(self):
         super().setUp()
@@ -14055,7 +14055,7 @@ class BulkReviewTests(SubmissionTestCase):
             payer_name="李四",
             batch=self.batch,
             category=self.category,
-            title="缺支付",
+            title="缺凭证",
             actual_amount=Decimal("10.00"),
             position=Item.next_position(),
         )
@@ -14096,7 +14096,7 @@ class BulkReviewTests(SubmissionTestCase):
         self.client.force_login(self.staff)
         response = self._post([self.item_a.pk], "")
         self.assertEqual(response.status_code, 400)
-        self.assertIn("请填写审核批语", response.json()["error"])
+        self.assertIn("请填写审核意见", response.json()["error"])
         self.item_a.refresh_from_db()
         self.assertEqual(self.item_a.status, Item.STATUS_PENDING)
         self.assertFalse(AuditLog.objects.filter(action="update", item_pk=self.item_a.pk).exists())

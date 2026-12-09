@@ -16,7 +16,7 @@
 
 {% if latest_review %}
 <div class="panel-review tint-block tone-info">
-  <div class="review-text">批语：{{ latest_review.comment }}</div>
+  <div class="review-text">审核意见：{{ latest_review.comment }}</div>
   <div class="review-meta">{{ latest_review.actor_name|default:"系统" }} · {{ latest_review.created_at|date:"Y-m-d H:i" }}</div>
 </div>
 {% endif %}
@@ -55,7 +55,7 @@
   <h3>审核</h3>
   <form class="stack" id="panel-review-form" method="post" action="{% url 'item_review' item.pk %}">
     {% csrf_token %}
-    <label for="panel-review-comment">审核批语</label>
+    <label for="panel-review-comment">审核意见</label>
     <textarea id="panel-review-comment" name="comment" rows="3" maxlength="200" required placeholder="通过或退回原因，学生可见"></textarea>
     {% if split_group and split_group.items|length > 1 %}
     <label class="checkline"><input type="checkbox" name="apply_group" value="1" checked> 同时应用到同组另外 {{ split_group.items|length|add:"-1" }} 条</label>

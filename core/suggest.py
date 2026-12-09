@@ -107,7 +107,7 @@ def llm_merge_groups(  # noqa: C901
             continue
         kinds = {by_id[rid].get("kind") for rid in group if rid in by_id}
         if not _is_pair_group(kinds):
-            continue  # 缺发票或缺支付侧的组无法提交，退回未配对/单边发票组流程
+            continue  # 缺发票或缺付款凭证的组无法提交，退回未配对/单边发票组流程
         llm_groups.append(group)
         consumed.update(group)
     final_groups = groups + llm_groups

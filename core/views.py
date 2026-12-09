@@ -391,7 +391,7 @@ def _first_error(form, errors):
 
 
 def _latest_review(logs):
-    """最新一条带批语的留痕，供侧边栏头部展示。"""
+    """最新一条带审核意见的留痕，供侧边栏头部展示。"""
     return next((log for log in logs if log.comment), None)
 
 
@@ -1200,7 +1200,7 @@ def item_advice(request, pk):
 
 
 def _approval_gate_error(user, target):
-    """置为已通过前的闸口：单号判重与缺支付侧。返回错误响应，通过返回 None。"""
+    """置为已通过前的闸口：单号判重与缺付款凭证。返回错误响应，通过返回 None。"""
     blocker = review.approval_blocker(user, target)
     if blocker is None:
         return None
@@ -1245,7 +1245,7 @@ def _review_targets(user, item, status, raw_comment, apply_group):
 @login_required
 @require_POST
 def item_review(request, pk):
-    """批次创建者或管理员审核条目状态，批语必填；可整组应用到拆分组。"""
+    """批次创建者或管理员审核条目状态，审核意见必填；可整组应用到拆分组。"""
     item = get_object_or_404(Item.objects.select_related("batch__group"), pk=pk)
     status = request.POST.get("status")
     error, _ = _review_targets(
@@ -2983,7 +2983,7 @@ def batch_submit(request):  # noqa: C901
     """按确认后的分组计划一次性创建待审核条目。文件取自配对会话暂存（ADR-0008）。
 
     组内必须有支付侧附件（支付记录或对公转账凭证），实付款按填写值校验。单边发票组
-    在预览中提示缺支付侧，补材料后才能提交。单边支付组仍整体拒绝。任一校验失败不建
+    在预览中提示缺付款凭证，补材料后才能提交。单边支付组仍整体拒绝。任一校验失败不建
     任何条目（ADR-0048）。
     """
     try:
