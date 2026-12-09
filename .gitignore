@@ -19,3 +19,8 @@ htmlcov/
 # 视频工程
 video/node_modules/
 video/out/
+
+# 桌面端原型构建产物
+/desktop/binaries/
+/desktop/tauri/target/
+/desktop/tauri/gen/
