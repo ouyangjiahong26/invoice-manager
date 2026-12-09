@@ -105,7 +105,7 @@ def mark_attachments(item, after, before):
 
 
 def mark_comment(item, comment):
-    """视图在保存前注入审核批语，供下一次 Item.save() 的留痕携带。"""
+    """视图在保存前注入审核意见，供下一次 Item.save() 的留痕携带。"""
     item._audit_comment = comment
 
 

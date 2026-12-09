@@ -4,10 +4,23 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
+  # 引导阶段保留：review-gate 尚未进入默认分支时，PR 仍靠这里触发。
+  # 门禁合并后由紧随的 PR 移除本行，改由 bot 批准派发。
   pull_request:
+  # 评审门禁在 bot 批准后派发本 workflow，并核对批准仍对应当前 head
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Pull request number
+        required: true
+      head_sha:
+        description: Approved head SHA
+        required: true
 
 permissions:
   contents: read
+  # 门禁作业要用 token 读 PR 评审，派发的 CI 也要校验批准
+  pull-requests: read
 
 # 同一分支的新推送取消上一轮未完成的检查，tag 与 main 的推送不取消
 concurrency:
@@ -19,6 +32,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/require-bot-approval
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          pr_number: ${{ github.event.inputs.pr_number }}
+          head_sha: ${{ github.event.inputs.head_sha }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -34,6 +52,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/require-bot-approval
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          pr_number: ${{ github.event.inputs.pr_number }}
+          head_sha: ${{ github.event.inputs.head_sha }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -63,6 +86,11 @@ jobs:
       TEST_DATABASE_URL: postgres://postgres:postgres-test@localhost:5432/invoice_test
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/require-bot-approval
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          pr_number: ${{ github.event.inputs.pr_number }}
+          head_sha: ${{ github.event.inputs.head_sha }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"

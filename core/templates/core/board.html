@@ -232,7 +232,7 @@
     </select>
     <button type="button" class="secondary small" id="bulk-category-apply" disabled>改类别</button>
     {% if reviewable_count %}
-    <input type="text" id="bulk-review-comment" maxlength="200" placeholder="审核批语（批量通过必填）" aria-label="审核批语">
+    <input type="text" id="bulk-review-comment" maxlength="200" placeholder="审核意见（批量通过必填）" aria-label="审核意见">
     <button type="button" class="secondary small" id="bulk-approve" disabled>批量通过</button>
     {% endif %}
     <button type="button" class="danger small" id="bulk-delete" disabled>删除选中</button>
@@ -267,7 +267,7 @@
           {% if user.is_staff and not current_batch.is_submitted %}<td class="drag-handle" title="拖拽调整类别内顺序">⋮⋮</td>{% endif %}
           <td class="select-col">{% if row.selectable %}<label class="row-select-wrap"><input type="checkbox" class="row-select" value="{{ row.item.pk }}" aria-label="选择 {{ row.item.title }}"></label>{% endif %}</td>
           <td class="num seq" data-label="序号">{{ row.seq|default_if_none:"—" }}</td>
-          <td class="cell-title{% if row.can_edit %} editable{% endif %}" data-field="title"><span class="title-text">{{ row.item.title }}</span>{% if row.split_count %}<span class="badge split" title="与同组另外 {{ row.split_count }} 条共享支付记录">拆分组</span>{% endif %}{% if row.missing_payment_side %}<span class="badge pending" title="缺少支付记录或对公转账凭证，不能提交或通过审核">缺支付</span>{% endif %}</td>
+          <td class="cell-title{% if row.can_edit %} editable{% endif %}" data-field="title"><span class="title-text">{{ row.item.title }}</span>{% if row.split_count %}<span class="badge split" title="与同组另外 {{ row.split_count }} 条共享支付记录">拆分组</span>{% endif %}{% if row.missing_payment_side %}<span class="badge pending" title="缺少支付记录或对公转账凭证，不能提交或通过审核">缺凭证</span>{% endif %}</td>
           <td class="cell-category{% if row.can_edit %} editable{% endif %}" data-field="category" data-label="类别" data-payer="{{ row.item.payer_name }}" title="{{ row.item.category.name }}">{{ row.item.category.name }}</td>
           <td class="num cell-amount{% if row.can_edit %} editable{% endif %}" data-field="actual_amount" data-label="实付款">{{ row.item.actual_amount }}</td>
           <td class="num cell-amount col-invoice{% if row.can_edit %} editable{% endif %}" data-field="invoice_amount" data-label="发票金额">{% if row.item.invoice_amount is not None %}{{ row.item.invoice_amount }}{% endif %}</td>

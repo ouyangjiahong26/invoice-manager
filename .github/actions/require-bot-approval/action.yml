@@ -1,0 +1,38 @@
+# 复合动作：workflow_dispatch 派发的 CI 必须对应当前 head，且 bot 对 head_sha 的最后一条算数的评审为 APPROVED。
+# 评审的取法在 ci/bot-review.sh，动作需要在仓库检出之后使用。
+
+name: 核对 bot 对派发 head 的批准
+description: 派发的 head 与当前 head 不一致或 bot 未批准时让必需作业失败，需要在 checkout 之后使用
+
+inputs:
+  pr_number:
+    description: PR 编号
+    required: true
+  head_sha:
+    description: 派发时指定的 PR head SHA
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: 核对 head 与评审
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PR: ${{ inputs.pr_number }}
+        HEAD_SHA: ${{ inputs.head_sha }}
+        CURRENT_SHA: ${{ github.sha }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      run: |
+        if [ "$HEAD_SHA" != "$CURRENT_SHA" ]; then
+          echo "派发的 head $HEAD_SHA 与当前 head $CURRENT_SHA 不一致"
+          exit 1
+        fi
+        # 判定脚本取自默认分支。PR 改自己分支里的脚本，不能自我放行。
+        git fetch --depth=1 origin "$DEFAULT_BRANCH"
+        git show "FETCH_HEAD:ci/bot-review.sh" > /tmp/bot-review.sh
+        state=$(bash /tmp/bot-review.sh --pr "$PR" --head "$HEAD_SHA")
+        if [ "$state" != "APPROVED" ]; then
+          echo "bot 没有批准 ${HEAD_SHA}（最后一条算数的评审：${state:-无}）"
+          exit 1
+        fi

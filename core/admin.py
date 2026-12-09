@@ -130,7 +130,7 @@ class MemberUserAdmin(UserAdmin):
 class ItemAdminForm(forms.ModelForm):
     """已上报批次的条目内容冻结，后台新增也不允许落进已上报批次。
 
-    审核状态改为已通过与看板审核走同一闸口：单号判重、缺支付侧、批语必填（#169）。
+    审核状态改为已通过与看板审核走同一闸口：单号判重、缺付款凭证、审核意见必填（#169）。
     闸口只在状态变为已通过时执行，已通过条目在后台改其他字段不重判。
     """
 
@@ -138,7 +138,7 @@ class ItemAdminForm(forms.ModelForm):
     status_changed = False
 
     review_comment = forms.CharField(
-        label="审核批语",
+        label="审核意见",
         max_length=200,
         required=False,
         help_text="改审核状态时必填，未改状态请留空",
@@ -153,7 +153,7 @@ class ItemAdminForm(forms.ModelForm):
         # 表单校验会把 cleaned_data 写回实例，旧状态须提前取
         self.previous_status = self.instance.status if self.instance.pk else Item.STATUS_PENDING
         if "status" not in self.fields:
-            # 已上报批次的状态只读，批语随看板审核走，后台不再展示
+            # 已上报批次的状态只读，审核意见随看板审核走，后台不再展示
             del self.fields["review_comment"]
 
     def clean(self):
@@ -176,7 +176,7 @@ class ItemAdminForm(forms.ModelForm):
             self.add_error("review_comment", comment_error)
         if self.status_changed and status == Item.STATUS_APPROVED:
             if self.instance.pk is None:
-                # 后台新增带不了附件文件，直接置为已通过必缺支付侧；先保存再在看板补附件审核
+                # 后台新增带不了附件文件，直接置为已通过必缺付款凭证；先保存再在看板补附件审核
                 self.add_error(
                     None,
                     "后台新增的条目还没有支付侧附件，不能直接置为已通过；"
@@ -320,7 +320,7 @@ class ItemAdmin(admin.ModelAdmin):
     @admin.action(description="标记为已通过")
     def approve_items(self, request, queryset):
         if request.POST.get("confirm") != "yes":
-            # 批语与置为已通过绑定：先确认填写批语，再逐条过闸口
+            # 审核意见与置为已通过绑定：先确认填写审核意见，再逐条过闸口
             context = {
                 **self.admin_site.each_context(request),
                 "title": "标记为已通过",

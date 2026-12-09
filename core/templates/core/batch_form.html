@@ -166,7 +166,7 @@
       flex: none; max-width: 30vw; white-space: nowrap;
       overflow: hidden; text-overflow: ellipsis;
     }
-    /* 提交目标与可提交数都是单行，窄屏下目标名截断，缺支付侧的括号说明隐藏 */
+    /* 提交目标与可提交数都是单行，窄屏下目标名截断，缺付款凭证的括号说明隐藏 */
     .batch-bar-item { flex: none; white-space: nowrap; }
     /* 目标名至少留出可读宽度，窄屏下再压缩也不至于不可见 */
     .batch-bar-item.bar-target { flex: 1 1 72px; min-width: 72px; overflow: hidden; }
@@ -1819,7 +1819,7 @@
         if (agentMore) agentRunning = true;
         renderGroups();
         logLine("规则配对：成组 " + groups.length + "，待确认 " + pendingGroups.length
-          + "，缺支付侧 " + soloCount() + "，未配对 " + unmatched.length, true, {stage: "配对"});
+          + "，缺付款凭证 " + soloCount() + "，未配对 " + unmatched.length, true, {stage: "配对"});
         if (agentMore) runAgentRounds();
         else document.getElementById("pair-result").scrollIntoView({behavior: "smooth"});
       })
@@ -1902,7 +1902,7 @@
         renderGroups();
         if (data.done || agentRounds >= (data.max_rounds || 1)) {
           logLine("智能体结束：成组 " + groups.length + "，待确认 " + pendingGroups.length
-            + "，缺支付侧 " + soloCount() + "，未配对 " + unmatched.length, true, {stage: "智能体"});
+            + "，缺付款凭证 " + soloCount() + "，未配对 " + unmatched.length, true, {stage: "智能体"});
           agentRunning = false;
           renderReport();
           button.textContent = "智能体补配";
@@ -2136,7 +2136,7 @@
     }
     var sums = attachmentSums(group);
     var parts = ["填写 发票 " + moneyText(group.invoice) + " / 附件合计 " + moneyText(sums.invoice)];
-    // 缺支付侧组没有可对照的支付侧票据，只显示发票侧
+    // 缺付款凭证组没有可对照的支付侧票据，只显示发票侧
     if (!isSolo(group) && group.state !== "solo") {
       parts.push("填写 实付 " + moneyText(group.actual) + " / 支付净额 " + moneyText(sums.net));
     }
@@ -2196,7 +2196,7 @@
     item("实付款", moneyText(group.actual));
     item("发票净额", moneyText(sums.invoice));
     var issues = groupIssues(group);
-    if (isSolo(group)) item("缺件", "缺支付侧", true);
+    if (isSolo(group)) item("缺件", "缺付款凭证", true);
     else if (issues.length) item("缺件", issues.join("、"), true);
     else item("缺件", "无");
     var suspicious = group.members.filter(function (card) { return !!card._reviewReason; }).length;
@@ -2218,7 +2218,7 @@
     var head = document.createElement("div");
     head.className = "group-head";
     var headText = document.createElement("b");
-    headText.textContent = "组 " + (i + 1) + (isSolo(group) ? "（缺支付侧）" : "");
+    headText.textContent = "组 " + (i + 1) + (isSolo(group) ? "（缺付款凭证）" : "");
     head.appendChild(headText);
     var progress = document.createElement("span");
     progress.className = "group-progress";
@@ -2250,7 +2250,7 @@
 
     var fields = document.createElement("div");
     fields.className = "group-fields";
-    // 成员增减或卡片金额修改后重算合计预填。缺支付侧组净额为 0 同样适用
+    // 成员增减或卡片金额修改后重算合计预填。缺付款凭证组净额为 0 同样适用
     group.actual = sums.net.toFixed(2);
     group.invoice = sums.invoice.toFixed(2);
     fields.appendChild(fieldInput("明细", "text", group.title, function (v) { group.title = v; }));
@@ -2343,7 +2343,7 @@
     groups.forEach(function (group, i) {
       var option = document.createElement("option");
       option.value = String(i);
-      option.textContent = "组 " + (i + 1) + (isSolo(group) ? "（缺支付侧）" : "");
+      option.textContent = "组 " + (i + 1) + (isSolo(group) ? "（缺付款凭证）" : "");
       select.appendChild(option);
     });
     // 目标组列表随分组变动重建，保留原选择，原目标已不存在时回落到占位项
@@ -2760,7 +2760,7 @@
 
   function inspectEntryLabel(entry) {
     if (entry.type === "group") {
-      return "组 " + (groups.indexOf(entry.group) + 1) + (isSolo(entry.group) ? "（缺支付侧）" : "");
+      return "组 " + (groups.indexOf(entry.group) + 1) + (isSolo(entry.group) ? "（缺付款凭证）" : "");
     }
     if (entry.type === "pending") return "待确认组 " + entry.pendingIndex;
     return entry.cards[0]._file.name;
@@ -3065,7 +3065,7 @@
         if (candidate === group) return;
         var option = document.createElement("option");
         option.value = i;
-        option.textContent = "组 " + (i + 1) + (isSolo(candidate) ? "（缺支付侧）" : "");
+        option.textContent = "组 " + (i + 1) + (isSolo(candidate) ? "（缺付款凭证）" : "");
         select.appendChild(option);
       });
       var join = document.createElement("button");
@@ -3691,7 +3691,7 @@
     var head = document.createElement("div");
     head.className = "report-group-head";
     var title = document.createElement("b");
-    title.textContent = groupBlockKey(block) + (block.solo ? "（缺支付侧）" : "");
+    title.textContent = groupBlockKey(block) + (block.solo ? "（缺付款凭证）" : "");
     head.appendChild(title);
     var state = document.createElement("span");
     var checked = checkedGroups.has(block.index);
@@ -3720,7 +3720,7 @@
     el.appendChild(meta);
 
     var flags = [];
-    if (block.solo) flags.push("缺件：缺支付侧");
+    if (block.solo) flags.push("缺件：缺付款凭证");
     else if (block.issues.length) flags.push("缺件：" + block.issues.join("、"));
     if (block.suspicious) flags.push("存疑 " + block.suspicious + " 个文件");
     if (flags.length) {
@@ -3764,7 +3764,7 @@
     var unmatchedRows = model.rows.filter(function (row) { return row.status === "未配对"; });
 
     var summary = document.createElement("div");
-    var summaryText = "配对组 " + model.groupCount + " 个（缺支付侧 " + model.soloCount
+    var summaryText = "配对组 " + model.groupCount + " 个（缺付款凭证 " + model.soloCount
       + " 个），涉及文件 " + model.fileCount + " 个。待确认组 " + model.pending.length
       + " 个，未配对 " + unmatchedRows.length + " 个文件。";
     if (model.suspicious.length) summaryText += "存疑 " + model.suspicious.length + " 个文件。";
@@ -4027,9 +4027,9 @@
   }
 
   // 待处理项的唯一数据源：吸附栏计数与待办清单都从这一份派生，口径不会分叉。
-  // 状态五类：缺支付侧、待补信息、存疑、待确认、未配对。同一项只进一类。
+  // 状态五类：缺付款凭证、待补信息、存疑、待确认、未配对。同一项只进一类。
   var TODO_KINDS = [
-    {key: "solo", label: "缺支付侧"},
+    {key: "solo", label: "缺付款凭证"},
     {key: "invalid", label: "待补信息"},
     {key: "suspicious", label: "存疑"},
     {key: "pending", label: "待确认"},
@@ -4177,9 +4177,9 @@
     document.getElementById("bar-batch-name").textContent = targetLabel() || "—";
     var soloN = soloCount();
     document.getElementById("bar-submittable").textContent = groups.length + " 条";
-    // 缺支付侧的括号说明单独一个节点，窄屏一行放不下时由样式隐藏
+    // 缺付款凭证的括号说明单独一个节点，窄屏一行放不下时由样式隐藏
     document.getElementById("bar-submittable-extra").textContent =
-      soloN ? "（含 " + soloN + " 条缺支付侧待补）" : "";
+      soloN ? "（含 " + soloN + " 条缺付款凭证待补）" : "";
     var work = pendingWorkCount();
     var pendingLink = document.getElementById("bar-pending");
     pendingLink.textContent = "待处理 " + work + " 项";

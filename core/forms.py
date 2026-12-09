@@ -70,11 +70,11 @@ class ItemPanelForm(forms.ModelForm):
             del self.fields["owner"]
             del self.fields["payer_name"]
         elif review_separate:
-            # 侧边栏另有独立审核区，明细表单不再重复状态与批语
+            # 侧边栏另有独立审核区，明细表单不再重复状态与审核意见
             del self.fields["status"]
         else:
             self.fields["review_comment"] = forms.CharField(
-                label="审核批语",
+                label="审核意见",
                 max_length=200,
                 required=False,
                 widget=forms.Textarea(attrs={"rows": 3}),

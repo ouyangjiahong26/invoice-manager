@@ -104,7 +104,7 @@ def _missing_invoice_numbers(items):
 
 
 def _missing_payment_sides(items):
-    """参与上报的条目缺支付侧附件时逐条列出，拆分组按组判定。"""
+    """参与上报的条目缺付款凭证附件时逐条列出，拆分组按组判定。"""
     return [f"条目 #{item.pk}（{item.payer_name}）" for item in items if missing_payment_side(item)]
 
 
