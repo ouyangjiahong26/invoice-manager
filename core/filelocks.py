@@ -43,9 +43,10 @@ def lock_ex_nb(fd) -> bool:
     try:
         msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
     except OSError as exc:
-        # Windows 的锁占用走共享冲突类错误码；其他 OSError 是权限或句柄
-        # 等真实故障，吞掉会把故障伪装成锁忙，照常抛出让调用方看到。
-        if getattr(exc, "winerror", None) not in (13, 36):
+        # msvcrt.locking 失败抛的 OSError 带 errno：锁被占用是 EACCES(13)
+        # 或 EDEADLOCK(36)；其他 errno 是权限或句柄等真实故障，吞掉会把
+        # 故障伪装成锁忙，照常抛出让调用方看到。
+        if exc.errno not in (13, 36):
             raise
         return False
     return True
