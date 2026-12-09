@@ -55,7 +55,8 @@ jobs:
       - run: pip install -r requirements.lock
       - run: pip install uv==0.12.17
       # 按文档命令原地重新生成，与提交的锁文件不一致时失败
-      - run: uv pip compile requirements.txt -o requirements.lock --generate-hashes --python-version 3.12
+      # 平台矩阵要求锁覆盖全部目标平台，tzdata 这类平台条件依赖才会进锁
+      - run: uv pip compile requirements.txt -o requirements.lock --generate-hashes --python-version 3.12 --python-platform windows
       - run: git diff --exit-code -- requirements.lock
       - run: python manage.py check
       # 部署检查：已接受的 6 条警告在 settings_test 里沉默，新增警告即失败
