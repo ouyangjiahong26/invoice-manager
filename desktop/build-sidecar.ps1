@@ -11,7 +11,6 @@ python -m PyInstaller `
   --noconfirm --clean `
   --distpath "$repoRoot\desktop\binaries\pyinstaller" `
   --workpath "$repoRoot\desktop\binaries\build" `
-  --specpath "$repoRoot\desktop" `
   "$repoRoot\desktop\sidecar.spec"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
