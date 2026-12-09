@@ -82,22 +82,23 @@ def _reset_password(data_dir: Path) -> int:
     import django
 
     django.setup()
-    from django.core.management import call_command
-
-    # 凭据查询依赖表结构，先确保迁移到位（新数据目录还没有库）
-    call_command("migrate", interactive=False)
     from core.management.commands.local_serve import (
         acquire_instance_lock,
         read_lock_port,
         reset_admin_password,
     )
 
+    # 先确认没有实例在运行，再动数据库
     lock = acquire_instance_lock(data_dir)
     if lock is None:
         running = read_lock_port(data_dir / LOCK_FILENAME)
         address = f"（http://127.0.0.1:{running}/）" if running else ""
         print(f"服务正在运行{address}，请先停止服务再重置口令。")
         return 1
+    from django.core.management import call_command
+
+    # 凭据查询依赖表结构，先确保迁移到位（新数据目录还没有库）
+    call_command("migrate", interactive=False)
     port = int(os.environ.get("INVOICE_PORT") or "0")
     password = reset_admin_password(port)
     print(f"管理员口令已重置并写入 {data_dir / 'first-run-credentials.txt'}")
@@ -137,20 +138,22 @@ def main(argv: list[str]) -> int:
         return _fail([f"启动失败：{reason}"], data_dir)
     _ensure_secret_key(data_dir)
 
-    port = args.port if args.port > 0 else pick_free_port()
     os.environ["DJANGO_SETTINGS_MODULE"] = "config.settings_local"
     os.environ["INVOICE_DATA_DIR"] = str(data_dir)
-    os.environ["INVOICE_PORT"] = str(port)
-    if not args.no_browser:
-        os.environ["INVOICE_OPEN_BROWSER"] = "1"
 
     try:
         import django
 
         django.setup()
 
+        # 口令重置不选端口也不写 INVOICE_PORT，凭据里省略服务地址行
         if args.reset_admin_password:
             return _reset_password(data_dir)
+
+        port = args.port if args.port > 0 else pick_free_port()
+        os.environ["INVOICE_PORT"] = str(port)
+        if not args.no_browser:
+            os.environ["INVOICE_OPEN_BROWSER"] = "1"
 
         from django.core.management import execute_from_command_line
 

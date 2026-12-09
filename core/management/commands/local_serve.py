@@ -133,7 +133,11 @@ def release_instance_lock(fd: int, lock_file: Path) -> None:
         unlock(fd)
     os.close(fd)
     with contextlib.suppress(OSError):
-        os.ftruncate(os.open(lock_file, os.O_WRONLY), 0)
+        fd = os.open(lock_file, os.O_WRONLY)
+        try:
+            os.ftruncate(fd, 0)
+        finally:
+            os.close(fd)
 
 
 def reset_admin_password(port: int) -> str:
