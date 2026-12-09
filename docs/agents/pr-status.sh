@@ -82,7 +82,7 @@ ci_run_for_head() {
 }
 
 wait_checks() {
-  local head run status conclusion info payload missing failed ctx st new_head completed
+  local head run status payload missing failed ctx st new_head completed
   head=$(head_sha) || { echo "Failed to read the PR head" >&2; exit 1; }
   while :; do
     run=""
@@ -109,10 +109,8 @@ wait_checks() {
         head=$new_head
         break
       fi
-      info=$(gh run view "$run" --json status,conclusion --jq '[.status, .conclusion] | @tsv') \
+      status=$(gh run view "$run" --json status --jq '.status') \
         || { echo "Failed to read the CI run" >&2; exit 1; }
-      status=${info%%$'\t'*}
-      conclusion=${info#*$'\t'}
       if [ "$status" = "completed" ]; then
         completed=1
         break
