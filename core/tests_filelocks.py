@@ -45,10 +45,10 @@ class WindowsBranchTests(SimpleTestCase):
     def test_lock_ex_seeks_to_zero_and_locks(self):
         with tempfile.TemporaryFile() as handle:
             fd = handle.fileno()
-            handle.write(b'x' * 10)
+            handle.write(b"x" * 10)
             handle.flush()
             handle.seek(5)
-            with mock.patch.object(os, 'lseek') as lseek:
+            with mock.patch.object(os, "lseek") as lseek:
                 with self._patched(mock.Mock()):
                     filelocks.lock_ex(fd)
                 lseek.assert_any_call(fd, 0, os.SEEK_SET)
@@ -56,10 +56,10 @@ class WindowsBranchTests(SimpleTestCase):
     def test_unlock_calls_locking_unlock_region(self):
         with tempfile.TemporaryFile() as handle:
             fd = handle.fileno()
-            msvcrt_mock = mock.Mock()
-            with self._patched(msvcrt_mock):
+            locking = mock.Mock()
+            with self._patched(locking):
                 filelocks.unlock(fd)
-            msvcrt_mock.locking.assert_called_once()
+            locking.assert_called_once()
 
     def test_lock_ex_nb_seeks_to_zero_and_locks(self):
         with tempfile.TemporaryFile() as handle:
