@@ -154,11 +154,11 @@ wait_checks() {
         return 0
       fi
       if [ -n "$failed" ]; then
-        echo "Commit status failed:$failed" >&2
+        echo "Check run failed:$failed" >&2
         return 1
       fi
       if [ "$(date +%s)" -ge "$deadline" ]; then
-        echo "Timed out waiting for commit statuses: run=$run missing$missing" >&2
+        echo "Timed out waiting for check runs: run=$run missing$missing" >&2
         exit 124
       fi
       sleep "$interval"
