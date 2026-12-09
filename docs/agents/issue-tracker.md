@@ -63,7 +63,7 @@ bot 在评审线程里的回复是一条正文为空的 `COMMENTED` 评审，不
 
 等待时不按时间戳判断。GitHub API 返回 UTC 时间，本地 `date` 用本地时区，两边直接比较会漏掉刚到的事件。评审按 `commit_id` 对齐 PR 当前的 `headRefOid`，检查按 `headSha` 对齐当前 head。
 
-bot 批准当前 head 后，`review-gate` 工作流在 PR head 分支上派发 `ci.yml`，三个作业结束时把 `lint`、`check`、`test` 检查写在 head 上，会进入 `gh pr checks` 的列表。`gh pr checks --watch` 的问题在时序：它只等启动时已经出现的检查，审批后最初只有派发作业一个检查，等它完成就提前返回，此时三个必需检查还没出齐，不能用它判断齐备。
+bot 批准当前 head 后，`review-gate` 工作流在 PR head 分支上派发 `ci.yml`，等运行结束（最长 15 分钟）后把 `lint`、`check`、`test` 的结论写成 head 的 commit status，必需检查由这些 status 满足。`gh pr checks --watch` 的问题在时序：它只等启动时已经出现的检查，审批后最初只有派发作业一个检查，等它完成就提前返回，此时必需检查还没出齐，不能用它判断齐备。
 
 用 `docs/agents/pr-status.sh` 等待：
 
@@ -77,7 +77,7 @@ bash docs/agents/pr-status.sh <编号> all      # 先评审后检查，默认
 
 ## CI 与检查
 
-`.github/workflows/ci.yml` 跑 lint、check、test 三个作业，test 用 PostgreSQL 16。触发方式：`main` 与 `v*` 标签的推送直接触发；PR 推送不启动 CI，等 bot 批准后由 `review-gate` 派发，派发的每个作业都带 `require-bot-approval` 校验，确认派发的 head 与 bot 批准的 head 一致。
+`.github/workflows/ci.yml` 跑 lint、check、test 与平台骨架作业（check-windows、build-linux-arm64），test 用 PostgreSQL 16，必需检查只有前三个，骨架作业不进门槛。触发方式：`main` 与 `v*` 标签的推送直接触发；PR 推送不启动 CI，等 bot 批准后由 `review-gate` 派发，派发的每个作业都带 `require-bot-approval` 校验，确认派发的 head 与 bot 批准的 head 一致。
 
 ## 合并约定
 
