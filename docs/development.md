@@ -24,7 +24,7 @@ uv run python manage.py cleanup_archived_attachments --days N [--execute]   # �
 
 改 `requirements.txt`（直接依赖清单）后执行 `uv pip compile requirements.txt -o requirements.lock --generate-hashes --python-version 3.12 --python-platform windows` 重新生成锁文件（按 Windows 解析是为了让 tzdata 这类平台条件依赖进锁，锁是各平台可安装的超集）（项目目标 Python 为 3.12，本机解释器版本不影响锁定结果），两者一起提交。
 
-`requirements-build.txt` 承载打包工具（PyInstaller），只用于构建本地服务可执行，不进运行时锁文件。其编译产物 `requirements-build.lock` 带哈希（运行时锁带哈希会触发 pip 的 --require-hashes 模式，构建工具必须同样锁定），编译命令 `uv pip compile requirements-build.txt -o requirements-build.lock --generate-hashes --python-version 3.12 --python-platform windows`。构建机安装 `requirements.lock` 加 `requirements-build.lock`，做法见 `docs/local-web.md` 与 ADR-0053。
+`requirements-build.txt` 承载打包工具（PyInstaller），只用于构建本地服务可执行，不进运行时锁文件。其编译产物 `requirements-build.lock` 带哈希（运行时锁带哈希会触发 pip 的 --require-hashes 模式，构建工具必须同样锁定），编译命令 `uv pip compile requirements-build.txt -o requirements-build.lock --generate-hashes --python-version 3.12 --python-platform windows`。构建机安装 `requirements.lock` 加 `requirements-build.lock`，打包链路见 `docs/desktop-tauri.md` 与 ADR-0053。
 
 ## 本地冒烟实例
 
