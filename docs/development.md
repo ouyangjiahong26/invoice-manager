@@ -24,6 +24,8 @@ uv run python manage.py cleanup_archived_attachments --days N [--execute]   # �
 
 改 `requirements.txt`（直接依赖清单）后执行 `uv pip compile requirements.txt -o requirements.lock --generate-hashes --python-version 3.12 --python-platform windows` 重新生成锁文件（按 Windows 解析是为了让 tzdata 这类平台条件依赖进锁，锁是各平台可安装的超集）（项目目标 Python 为 3.12，本机解释器版本不影响锁定结果），两者一起提交。
 
+`requirements-build.txt` 承载打包工具（PyInstaller），只用于构建本地服务可执行，不进运行时锁文件。构建机安装 `requirements.lock` 加 `requirements-build.txt`，做法见 `docs/local-web.md` 与 ADR-0053。
+
 ## 本地冒烟实例
 
 `scripts/smoke-instance.sh` 起一个独立实例：sqlite 库与媒体目录落在仓库外（`SMOKE_ROOT`，默认 `/tmp/invoice-smoke`），种子数据由 `seed_demo_data` 生成，打开本地口令登录，不碰生产数据，也不碰仓库内的 `media-dev/`。

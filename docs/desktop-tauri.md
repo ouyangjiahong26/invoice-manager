@@ -24,11 +24,11 @@ Electron 的优势是 WebView 行为全平台一致（内置 Chromium），本�
 
 - Rust 侧只管进程生命周期、窗口、托盘与退出清理，不含业务逻辑，代码在
   desktop/tauri/（原型约 180 行）。
-- 业务侧新增的只有基础设施：config/settings_desktop.py（桌面设置模块）、
-  config/desktop.py（缺省数据目录与端口选择）、core/management/commands/
-  desktop_serve.py（初始化与服务入口）、config/health.py（健康检查端点）。
+- 业务侧新增的只有基础设施：config/settings_local.py（本地服务设置模块）、
+  config/local.py（缺省数据目录与端口选择）、core/management/commands/
+  local_serve.py（初始化与服务入口）、config/health.py（健康检查端点）。
   core 业务代码与校验规则没有改动。
-- sidecar 是 PyInstaller 单文件可执行（desktop/sidecar.spec），内含
+- sidecar 是 PyInstaller 单文件可执行（local/local.spec，入口 local/entry.py），内含
   Python 3.12、Django 与全部依赖，目标机器不需要预装 Python。
 
 ## 启动与数据目录约定
@@ -88,7 +88,7 @@ collect_data_files 一并打进包。原型在打包产物内完整跑通了导�
 
 ### 数据目录：Tauri app data 目录还是 MEDIA_ROOT 约定
 
-都不直接用，用 INVOICE_DATA_DIR 作为唯一入口，settings_desktop 在其下
+都不直接用，用 INVOICE_DATA_DIR 作为唯一入口，settings_local 在其下
 推导 MEDIA_ROOT、SQLite 位置与快照目录。理由：Tauri 的 app data 目录按
 应用标识符命名（~/.local/share/dev.invoicemanager.desktop 这类路径），
 换壳或换成纯本地 Web 服务部署时目录跟着变。MEDIA_ROOT 只是媒体目录，
@@ -112,11 +112,11 @@ collect_data_files 一并打进包。原型在打包产物内完整跑通了导�
 
 ## 打包链路
 
-- Linux：desktop/build-sidecar.sh 用 PyInstaller 产出单文件 sidecar，
-  按目标三元组命名（sidecar-x86_64-unknown-linux-gnu）放到
-  desktop/binaries/。desktop/tauri/ 下用 tauri build 产出 deb、rpm 与
+- Linux：local/build.sh 用 PyInstaller 产出单文件本地服务可执行，
+  带 --sidecar 时按目标三元组命名（invoice-manager-x86_64-unknown-linux-gnu）
+  放到 desktop/binaries/。desktop/tauri/ 下用 tauri build 产出 deb、rpm 与
   AppImage，sidecar 经 externalBin 进入安装包。
-- Windows：desktop/build-sidecar.ps1 同样产出 sidecar-x86_64-pc-windows-msvc.exe，
+- Windows：local/build.ps1 同样产出 invoice-manager-x86_64-pc-windows-msvc.exe，
   tauri build 的 nsis 目标产出 setup.exe。
 - 两者都先覆盖 x86_64。arm64 待有真实设备收益再评估。
 - 构建机依赖：Linux 需要 Rust stable、Node 20+、webkit2gtk-4.1 开发库
@@ -137,7 +137,7 @@ collect_data_files 一并打进包。原型在打包产物内完整跑通了导�
 
 ## 桌面端不提供的能力及原因
 
-- 多用户并发协作：本地单机单实例，runserver 按本地单人使用设计。组、
+- 多用户并发协作：本地单机单实例，waitress 按本地单人配置线程。组、
   审核与多人字段仍在（数据结构不简化），但协作场景应走服务端部署。
 - 统一登录（OIDC）：桌面端用本地口令登录，不接统一登录平台。平台账号
   体系与桌面单机无关。
@@ -160,13 +160,13 @@ collect_data_files 一并打进包。原型在打包产物内完整跑通了导�
   libayatana-appindicator3-1）。
 - Windows 上 WebView2 Runtime 在较新系统内置，旧系统需要安装引导，
   tauri 的 nsis 打包器支持检测与下载引导，发布前需实测一次干净系统。
-- 端口抢占窗口（上文已述）与 runserver 的并发上限（本地单人足够），
-  生产化时换 gunicorn 或 waitress 并补静态文件下发方案（whitenoise）。
+- 端口抢占窗口（上文已述）。服务栈已换成 waitress 加 whitenoise（ADR-0053），
+  多用户并发场景仍应走服务端部署（gunicorn 或 waitress 加反代）。
 - 迁移失败会阻断启动，发布前必须在干净库与升级库两条路径上各跑一遍
   迁移验证。
-- 首次启动生成的演示账号使用仓库公开的固定密码，本机其他系统账号可以
-  从回环端口登录这些账号；正式使用前应改掉演示账号密码或在管理后台
-  停用，长期方案是首次启动只建管理员不种演示数据。
+- 首次启动生成的演示账号使用仓库公开的固定密码（demo-pass-2026），本机其他
+  系统账号可以从回环端口登录这些账号。首次启动的凭据文件、控制台输出与
+  docs/local-web.md 都提示正式使用前应在管理后台停用或修改这些账号。
 
 ## 原型验证结果
 
@@ -206,8 +206,8 @@ Windows（win-ci 虚拟机，Windows Server 2025 x64，实测完成）：
    .venv\\Scripts\\pip install -r requirements.txt pyinstaller==6.19.0
    requirements.lock 按构建平台解析 wheel，本仓库的锁只含 Linux 轮子，
    Windows 构建用 requirements.txt 的直接依赖精确版本。
-3. 激活虚拟环境后运行 desktop\\build-sidecar.ps1，确认
-   desktop\\binaries\\sidecar-x86_64-pc-windows-msvc.exe 生成。
+3. 激活虚拟环境后运行 local\\build.ps1 -Sidecar，确认
+   desktop\\binaries\\invoice-manager-x86_64-pc-windows-msvc.exe 生成。
 4. desktop\\tauri 下运行 npx -y @tauri-apps/cli@^2 build --no-bundle，
    确认 target\\release\\invoice-manager-desktop.exe 生成。运行它，
    验证窗口出现、能登录、完成新建条目与导出。
@@ -220,6 +220,6 @@ Windows（win-ci 虚拟机，Windows Server 2025 x64，实测完成）：
 ## 原型与生产化的边界
 
 原型证明的是“能打包、能启动、能用、能退出”，生产化还差：代码签名与
-自动更新落地、gunicorn 或 waitress 替换 runserver、首次启动的引导界面
+自动更新落地、首次启动的引导界面
 （现在是凭据文件加说明）、错误窗口与崩溃收集、Windows 实机长期使用
 反馈。这些都不改变本方案的架构决策。

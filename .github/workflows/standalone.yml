@@ -1,0 +1,116 @@
+# 可复用的本地服务产物构建（ADR-0053）：Linux x64 在 python:3.12-slim-bookworm
+# 容器内构建，glibc 下限 2.36；Windows x64 在 windows-latest 上构建。构建后各做
+# 一次启动冒烟：临时数据目录加固定端口起服务，/healthz/ 返回 200，首启凭据与
+# 初始化标记落盘。ci.yml 在 PR 与 main 上调用（构建结果可见），release.yml 在
+# 标签发布时调用。
+name: Standalone build
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  linux-x64:
+    name: build (linux x64)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/require-bot-approval
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          pr_number: ${{ github.event.inputs.pr_number }}
+          head_sha: ${{ github.event.inputs.head_sha }}
+      - name: 容器内构建（glibc 下限取 bookworm 的 2.36）
+        run: |
+          docker run --rm -v "$PWD":/repo -w /repo python:3.12-slim-bookworm bash -c '
+            set -euo pipefail
+            apt-get update -qq && apt-get install -y --no-install-recommends binutils
+            pip install -r requirements.lock -r requirements-build.txt
+            local/build.sh'
+          sudo chown -R "$(id -u):$(id -g)" local
+      - name: 取版本号
+        run: |
+          version="$(python3 -c 'import re, pathlib; match = re.search(r"APP_VERSION\s*=\s*\"([^\"]+)\"", pathlib.Path("config/settings.py").read_text()); print(match.group(1))')"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: 启动冒烟
+        run: |
+          data_dir="$RUNNER_TEMP/smoke-data"
+          ./local/dist/invoice-manager --port 8746 --no-browser --data-dir "$data_dir" &
+          pid=$!
+          ok=""
+          for _ in $(seq 1 120); do
+            if curl -fsS http://127.0.0.1:8746/healthz/ >/dev/null 2>&1; then ok=1; break; fi
+            sleep 1
+          done
+          [ -n "$ok" ] || { kill "$pid" 2>/dev/null; echo "健康检查超时" >&2; exit 1; }
+          test -f "$data_dir/first-run-credentials.txt"
+          test -f "$data_dir/.bootstrapped"
+          kill "$pid"
+      - name: 打包
+        run: |
+          mkdir -p "local/release/invoice-manager-$VERSION-linux-x64"
+          cp local/dist/invoice-manager "local/release/invoice-manager-$VERSION-linux-x64/"
+          cp LICENSE NOTICE "local/release/invoice-manager-$VERSION-linux-x64/"
+          tar -czf "local/release/invoice-manager-$VERSION-linux-x64.tar.gz" -C local/release "invoice-manager-$VERSION-linux-x64"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: invoice-manager-linux-x64
+          path: local/release/invoice-manager-*-linux-x64.tar.gz
+          if-no-files-found: error
+
+  windows-x64:
+    name: build (windows x64)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/require-bot-approval
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          pr_number: ${{ github.event.inputs.pr_number }}
+          head_sha: ${{ github.event.inputs.head_sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.lock -r requirements-build.txt
+      - name: 取版本号
+        run: |
+          $settings = Get-Content config/settings.py -Raw
+          # PowerShell 单引号字符串不动反斜杠，\s 原样传给 .NET 正则
+          if ($settings -match 'APP_VERSION\s*=\s*"([^"]+)"') {
+            "VERSION=$($Matches[1])" >> $env:GITHUB_ENV
+          } else {
+            Write-Host "config/settings.py 里找不到 APP_VERSION"
+            exit 1
+          }
+      - name: 构建
+        run: ./local/build.ps1
+      - name: 启动冒烟
+        shell: pwsh
+        run: |
+          $dataDir = Join-Path $env:RUNNER_TEMP "smoke-data"
+          $proc = Start-Process -FilePath "./local/dist/invoice-manager.exe" -ArgumentList "--port", "8747", "--no-browser", "--data-dir", $dataDir -PassThru
+          $ok = $false
+          foreach ($i in 1..120) {
+            try {
+              Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8747/healthz/ -TimeoutSec 2 | Out-Null
+              $ok = $true
+              break
+            } catch { Start-Sleep -Seconds 1 }
+          }
+          if (-not $ok) {
+            Stop-Process -Id $proc.Id -Force
+            Write-Host "健康检查超时"
+            exit 1
+          }
+          if (-not (Test-Path (Join-Path $dataDir "first-run-credentials.txt"))) { exit 1 }
+          if (-not (Test-Path (Join-Path $dataDir ".bootstrapped"))) { exit 1 }
+          Stop-Process -Id $proc.Id -Force
+      - name: 命名产物
+        run: Move-Item local/dist/invoice-manager.exe "invoice-manager-$env:VERSION-windows-x64.exe"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: invoice-manager-windows-x64
+          path: invoice-manager-*-windows-x64.exe
+          if-no-files-found: error

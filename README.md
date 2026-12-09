@@ -64,6 +64,10 @@ DEBUG=1 uv run python manage.py runserver   # http://127.0.0.1:8000/
 
 首次进入用 `python manage.py createsuperuser` 建管理员账号，在 `/admin/` 建组并开通成员。需要演示数据时执行 `DEBUG=1 uv run python manage.py seed_demo_data --reset`，账号与密码见命令输出。
 
+## 本地单机使用
+
+没有 Python 环境的个人用户，到 [Releases](https://github.com/ouyangjiahong26/invoice-manager/releases/latest) 下载 Windows 或 Linux 的单文件可执行程序，运行即在 `127.0.0.1` 起一个本地服务，浏览器完成登录与导出。数据全部集中在一个数据目录，备份就是复制目录。下载与校验、数据目录位置、升级方式与常见问题见 [`docs/local-web.md`](docs/local-web.md)。
+
 ## 部署
 
 生产要显式提供 `DJANGO_SECRET_KEY`、`DJANGO_ALLOWED_HOSTS`、`DATABASE_URL` 与 `DJANGO_MEDIA_ROOT`，用 gunicorn 或等价 WSGI 服务器运行，通过 HTTPS 反代对外提供访问。完整变量清单、发布步骤与定时任务见 [`docs/deployment.md`](docs/deployment.md)。

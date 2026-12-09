@@ -20,7 +20,9 @@ htmlcov/
 video/node_modules/
 video/out/
 
-# 桌面端原型构建产物
+# 本地服务与桌面端构建产物
+/local/dist/
+/local/build/
 /desktop/binaries/
 /desktop/tauri/target/
 /desktop/tauri/gen/

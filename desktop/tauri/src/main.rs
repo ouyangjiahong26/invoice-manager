@@ -102,8 +102,8 @@ fn main() {
         .setup(move |app| {
             let (mut rx, child) = app
                 .shell()
-                .sidecar("sidecar")?
-                .args(["--port", &port.to_string()])
+                .sidecar("invoice-manager")?
+                .args(["--port", &port.to_string(), "--no-browser"])
                 .spawn()?;
             app.manage(SidecarHandle(Mutex::new(Some(child))));
 

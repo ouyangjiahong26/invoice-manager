@@ -2,7 +2,7 @@
 
 报销管理系统：学生提交报销条目（发票、支付记录、对公转账凭证等附件 + AI 识别回填），组内共享表格视图与审核，按批次导出用户格式 Excel 与票据 zip。Django 6.1 全函数视图 + Django 模板，配置包 `config`，唯一 app `core`，服务端渲染，无前端构建链，中文界面（`zh-hans`）。
 
-领域概览、架构与数据流、条目与批次约定见 `docs/architecture.md`，开发命令见 `docs/development.md`，测试见 `docs/testing.md`，部署见 `docs/deployment.md`，用户指南见 `docs/user-guide.md`，术语见 `GLOSSARY.md`，决策记录见 `docs/adr/`。
+领域概览、架构与数据流、条目与批次约定见 `docs/architecture.md`，开发命令见 `docs/development.md`，测试见 `docs/testing.md`，部署见 `docs/deployment.md`，本地单机使用见 `docs/local-web.md`，用户指南见 `docs/user-guide.md`，术语见 `GLOSSARY.md`，决策记录见 `docs/adr/`。
 
 ## Agent skills
 
