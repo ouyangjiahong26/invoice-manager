@@ -8,7 +8,8 @@
 
 本仓库工程技能的配置入口。`/triage`、`/open-pr`、`/merge-pr`、`/implement`、`/git-commit`、`/domain-modeling` 等技能运行时读取：
 
-- `docs/agents/issue-tracker.md`：issue 与 PR 的 GitHub 约定（`gh` CLI）、squash 合并命令、看板标签映射、本地冒烟实例。issue 与 PR 一律走该文档的命令。
+- `docs/agents/issue-tracker.md`：issue 与 PR 的 GitHub 约定（`gh` CLI）、bot 评审与检查等待、分支规则、合并方式与本地冒烟实例。issue 与 PR 一律走该文档的命令。
+- `docs/agents/pr-status.sh`：等待 PR 的 bot 评审与派发检查，按当前 head 对齐，不按时间戳轮询。
 - `docs/agents/triage-labels.md`：分诊角色到本仓库标签字符串的映射。
 - `docs/agents/domain.md`：领域文档（`GLOSSARY.md`、`docs/adr/`）的读取与使用方式。
 

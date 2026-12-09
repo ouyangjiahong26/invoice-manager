@@ -1,0 +1,41 @@
+name: 功能请求
+description: 新增或有意改变可观察行为
+title: "[FEAT] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        标题以 `[FEAT]` 开头并写一句中文结果句，AI 生成的标题前面加 `[AI Generated]`。
+        正文按 `AGENTS.md` 的写作要求写：完整叙述，细节不收折叠区。
+  - type: textarea
+    id: current
+    attributes:
+      label: 现状
+      description: 今天的行为，以及谁受影响
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望
+      description: 改完后的行为与验收条件
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: 为什么重要
+      description: 价值与背景
+    validations:
+      required: true
+  - type: textarea
+    id: ideas
+    attributes:
+      label: 已有的想法或排查
+      description: 方案雏形、否决过的替代做法或相关线索。没有可留空
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 验收证据
+      description: 这项改动用什么证明，例如测试、冒烟场景或可复现的命令

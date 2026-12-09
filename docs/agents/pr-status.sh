@@ -82,7 +82,7 @@ ci_run_for_head() {
 }
 
 wait_checks() {
-  local head run status conclusion info payload missing failed ctx st new_head completed
+  local head run status payload missing failed ctx st new_head completed
   head=$(head_sha) || { echo "Failed to read the PR head" >&2; exit 1; }
   while :; do
     run=""
@@ -109,10 +109,8 @@ wait_checks() {
         head=$new_head
         break
       fi
-      info=$(gh run view "$run" --json status,conclusion --jq '[.status, .conclusion] | @tsv') \
+      status=$(gh run view "$run" --json status --jq '.status') \
         || { echo "Failed to read the CI run" >&2; exit 1; }
-      status=${info%%$'\t'*}
-      conclusion=${info#*$'\t'}
       if [ "$status" = "completed" ]; then
         completed=1
         break
@@ -124,10 +122,8 @@ wait_checks() {
       sleep "$interval"
     done
     [ -n "$completed" ] || continue
-    if [ "$conclusion" != "success" ]; then
-      echo "CI run did not succeed: run=$run conclusion=$conclusion" >&2
-      return 1
-    fi
+    # 运行整体结论含平台骨架作业，它们不在必需检查之列；齐备与否
+    # 以下面逐个核对必需作业的 check run 为准。
     while :; do
       new_head=$(head_sha) || { echo "Failed to read the PR head" >&2; exit 1; }
       if [ "$new_head" != "$head" ]; then

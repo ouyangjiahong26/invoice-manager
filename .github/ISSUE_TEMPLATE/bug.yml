@@ -1,0 +1,47 @@
+name: Bug 报告
+description: 现有预期行为的失效
+title: "[BUG] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        标题以 `[BUG]` 开头并写一句中文结果句，AI 生成的标题前面加 `[AI Generated]`。
+        正文按 `AGENTS.md` 的写作要求写：完整叙述，细节不收折叠区。
+  - type: textarea
+    id: current
+    attributes:
+      label: 现状
+      description: 复现步骤与实际结果
+      placeholder: |
+        1. 打开 ...
+        2. 点 ...
+        3. 实际看到 ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望
+      description: 预期结果与验收条件
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: 环境
+      description: 浏览器及版本，或服务器环境
+      placeholder: Edge 143，或 Ubuntu 26.04，Python 3.12，v1.17.1
+    validations:
+      required: true
+  - type: textarea
+    id: investigation
+    attributes:
+      label: 已有的排查
+      description: 试过什么、排除了什么。没有可留空
+  - type: textarea
+    id: logs
+    attributes:
+      label: 复现输出
+      description: 命令行输出、错误信息或日志片段
+      render: shell
