@@ -124,10 +124,8 @@ wait_checks() {
       sleep "$interval"
     done
     [ -n "$completed" ] || continue
-    if [ "$conclusion" != "success" ]; then
-      echo "CI run did not succeed: run=$run conclusion=$conclusion" >&2
-      return 1
-    fi
+    # 运行整体结论含平台骨架作业，它们不在必需检查之列；齐备与否
+    # 以下面逐个核对必需作业的 check run 为准。
     while :; do
       new_head=$(head_sha) || { echo "Failed to read the PR head" >&2; exit 1; }
       if [ "$new_head" != "$head" ]; then
