@@ -13,7 +13,7 @@
 
 ## 约定
 
-- 创建 issue：`gh issue create --title "..." --body-file body.md`。多行正文先写到临时文件，再用 `--body-file`。
+- 创建 issue：`gh issue create --title "..." --body-file body.md --label bug`。多行正文先写到临时文件，再用 `--body-file`，分类标签按表单口径打（`bug` 或 `enhancement`）。
 - 仓库提供两个 issue 表单（Bug 报告、功能请求），网页端新建 issue 时选表单，标题自动带 `[BUG]` 或 `[FEAT]` 前缀并打分类标签。命令行创建时按表单的字段顺序写正文，标题同样以 `[BUG]` 或 `[FEAT]` 开头，不换别的结构。
 - 读取 issue：`gh issue view <number> --json title,body,labels,comments`。
 - 列出 issue：`gh issue list --state open --json number,title,labels --limit 100`，按需加 `--label`。
@@ -25,7 +25,7 @@ AI 贡献标记：AI 提交的 issue 与 PR 标题以 `[AI Generated][<类型>]`
 
 ## 合并请求（PR）
 
-- 创建：`gh pr create --base main --title "..." --body-file body.md`。正文按 `.github/PULL_REQUEST_TEMPLATE.md` 的节填写，描述里写 `Fixes #<number>` 会自动关联并关闭 issue。
+- 创建：`gh pr create --base main --title "..." --body-file body.md`。正文按 `.github/pull_request_template.md` 的节填写，描述里写 `Fixes #<number>` 会自动关联并关闭 issue。
 - 读状态：`gh pr view <number> --json state,mergeable,statusCheckRollup`。
 - 等评审与检查：`bash docs/agents/pr-status.sh <编号> all`，不要用 `gh pr checks <编号> --watch`，原因见“等待评审与检查”。`gh pr checks <编号>` 只反映 PR 页面上可见的检查。
 - 评论、评审、打标签：`gh pr comment`、`gh pr review --approve|--request-changes`、`gh pr edit --add-label`。
@@ -63,7 +63,7 @@ bot 在评审线程里的回复是一条正文为空的 `COMMENTED` 评审，不
 
 等待时不按时间戳判断。GitHub API 返回 UTC 时间，本地 `date` 用本地时区，两边直接比较会漏掉刚到的事件。评审按 `commit_id` 对齐 PR 当前的 `headRefOid`，检查按 `headSha` 对齐当前 head。
 
-bot 批准当前 head 后，`review-gate` 工作流在 PR head 分支上派发 `ci.yml`。派发运行的作业检查不进入 PR 的检查列表，`gh pr checks --watch` 在运行结束前只看得到派发作业，会提前返回，不能用它判断检查是否齐备。
+bot 批准当前 head 后，`review-gate` 工作流在 PR head 分支上派发 `ci.yml`，三个作业结束时把 `lint`、`check`、`test` 检查写在 head 上，会进入 `gh pr checks` 的列表。`gh pr checks --watch` 的问题在时序：它只等启动时已经出现的检查，审批后最初只有派发作业一个检查，等它完成就提前返回，此时三个必需检查还没出齐，不能用它判断齐备。
 
 用 `docs/agents/pr-status.sh` 等待：
 
