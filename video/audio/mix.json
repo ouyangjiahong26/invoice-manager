@@ -1,0 +1,56 @@
+{
+  "master_gain_db": 8,
+  "bgm": {
+    "id": "bgm-cat-walk",
+    "in_frame": 0,
+    "out_frame": 1800,
+    "fade_in_frames": 18,
+    "fade_out_frames": 120,
+    "ramp_frames": 12,
+    "segments": [
+      { "shot_id": "open-mask", "in_frame": 0, "out_frame": 90, "volume": 0.24 },
+      { "shot_id": "board-tour", "in_frame": 90, "out_frame": 200, "volume": 0.28 },
+      { "shot_id": "upload-deal", "in_frame": 200, "out_frame": 310, "volume": 0.3 },
+      { "shot_id": "recognize", "in_frame": 310, "out_frame": 430, "volume": 0.26 },
+      { "shot_id": "converge", "in_frame": 430, "out_frame": 550, "volume": 0.3 },
+      { "shot_id": "groups-embed", "in_frame": 550, "out_frame": 680, "volume": 0.29 },
+      { "shot_id": "agent-log", "in_frame": 680, "out_frame": 800, "volume": 0.24 },
+      { "shot_id": "submit-confirm", "in_frame": 800, "out_frame": 920, "volume": 0.33 },
+      { "shot_id": "filter", "in_frame": 920, "out_frame": 1050, "volume": 0.28 },
+      { "shot_id": "review", "in_frame": 1050, "out_frame": 1170, "volume": 0.31 },
+      { "shot_id": "settle", "in_frame": 1170, "out_frame": 1290, "volume": 0.29 },
+      { "shot_id": "export", "in_frame": 1290, "out_frame": 1420, "volume": 0.31 },
+      { "shot_id": "stamp", "in_frame": 1420, "out_frame": 1540, "volume": 0.33 },
+      { "shot_id": "tagline", "in_frame": 1540, "out_frame": 1670, "volume": 0.25 },
+      { "shot_id": "outro", "in_frame": 1670, "out_frame": 1800, "volume": 0.22 }
+    ]
+  },
+  "sfx": {
+    "tail_fade_frames": 24,
+    "pipeline_delay_frames": 1,
+    "peak_offsets_frames": {
+      "open-mask-riser": 60,
+      "board-tour-whoosh": 29,
+      "upload-deal-paper-slide": 8,
+      "upload-deal-card-slide": 3,
+      "recognize-scanner-beep": 3,
+      "recognize-badge-tick": 2,
+      "converge-whoosh": 9,
+      "converge-snap": 0,
+      "groups-embed-row-pop": 0,
+      "agent-log-typing": 1,
+      "submit-confirm-click": 4,
+      "submit-confirm-chime": 4,
+      "filter-pop": 4,
+      "review-click": 0,
+      "review-bubble": 2,
+      "settle-chime": 0,
+      "export-page-turn": 25,
+      "stamp-first": 3,
+      "stamp-second": 1,
+      "tagline-swoosh": 14,
+      "outro-impact": 1,
+      "outro-shine": 6
+    }
+  }
+}

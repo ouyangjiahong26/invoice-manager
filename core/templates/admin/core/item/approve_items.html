@@ -1,0 +1,48 @@
+{% extends "admin/base_site.html" %}
+{% load i18n admin_urls %}
+
+{% block title %}标记为已通过 | {{ site_title|default:_('Django site admin') }}{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+<a href="{% url 'admin:index' %}">首页</a>
+&rsaquo; <a href="{% url 'admin:app_list' app_label=opts.app_label %}">{{ opts.app_config.verbose_name }}</a>
+&rsaquo; <a href="{% url opts|admin_urlname:'changelist' %}">{{ opts.verbose_name_plural|capfirst }}</a>
+&rsaquo; 标记为已通过
+</div>
+{% endblock %}
+
+{% block content %}
+<div id="content-main">
+  <h1>标记为已通过（{{ queryset|length }} 条）</h1>
+
+  <p>执行时逐条过审核闸口：单号与系统内其他条目重复或缺少支付侧附件的条目会被跳过并说明原因。</p>
+
+  <div class="module">
+    <ul>
+      {% for item in queryset %}
+        <li>{{ item.title }}（{{ item.payer_name }}，{{ item.batch.name }}）</li>
+      {% endfor %}
+    </ul>
+  </div>
+
+  <form method="post">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="approve_items">
+    <input type="hidden" name="confirm" value="yes">
+    {% for item in queryset %}
+      <input type="hidden" name="{{ action_checkbox_name }}" value="{{ item.pk }}">
+    {% endfor %}
+    <fieldset class="module aligned">
+      <div class="form-row">
+        <label for="id_comment">审核批语（必填，学生可见）：</label>
+        <textarea name="comment" id="id_comment" rows="3" maxlength="200" required></textarea>
+      </div>
+    </fieldset>
+    <div class="submit-row">
+      <input type="submit" value="确认通过">
+      <a href="{% url opts|admin_urlname:'changelist' %}" class="button cancel-link">取消</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,92 @@
+{% if feedback_due %}
+<div class="feedback-backdrop" role="dialog" aria-modal="true" aria-labelledby="feedback-title">
+  <div class="feedback-shell">
+    <h3 id="feedback-title">用起来还顺手吗</h3>
+    <p class="feedback-intro">花半分钟告诉我们你的意见，帮我们把报销流程做得更好。</p>
+    <form id="feedback-form" method="post" action="{% url 'feedback_submit' %}">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ request.get_full_path }}">
+      <fieldset class="feedback-rating">
+        <legend>总体评分</legend>
+        <div class="feedback-rating-options">
+          <label><input type="radio" name="rating" value="1" required><span>很不顺手</span></label>
+          <label><input type="radio" name="rating" value="2"><span>不顺手</span></label>
+          <label><input type="radio" name="rating" value="3"><span>一般</span></label>
+          <label><input type="radio" name="rating" value="4"><span>顺手</span></label>
+          <label><input type="radio" name="rating" value="5"><span>很顺手</span></label>
+        </div>
+      </fieldset>
+      <div class="feedback-followup" data-feedback-low hidden>
+        <fieldset class="feedback-checks">
+          <legend>哪里不顺手？（可多选）</legend>
+          <div class="feedback-check-options">
+            {% for key, label in feedback_friction_choices %}
+              <label><input type="checkbox" name="friction" value="{{ key }}"><span>{{ label }}</span></label>
+            {% endfor %}
+          </div>
+        </fieldset>
+        <label class="feedback-message">补充说明（可选）
+          <textarea name="friction_note" rows="3" maxlength="2000" placeholder="具体是哪一步"></textarea>
+        </label>
+      </div>
+      <div class="feedback-followup" data-feedback-high hidden>
+        <label class="feedback-message">还有哪些可以改进？
+          <textarea name="suggestion" rows="4" maxlength="2000" placeholder="希望增加什么，哪里还能更快"></textarea>
+        </label>
+      </div>
+    </form>
+    <div class="feedback-actions">
+      <form method="post" action="{% url 'feedback_dismiss' %}">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <button type="submit" class="secondary">稍后再说</button>
+      </form>
+      <button type="submit" form="feedback-form">提交</button>
+    </div>
+  </div>
+</div>
+<script>
+  (function () {
+    var form = document.getElementById("feedback-form");
+    if (!form) return;
+    var low = form.querySelector("[data-feedback-low]");
+    var high = form.querySelector("[data-feedback-high]");
+    var suggestion = form.querySelector('[name="suggestion"]');
+    var frictionBoxes = Array.prototype.slice.call(form.querySelectorAll('input[name="friction"]'));
+    function rating() {
+      var checked = form.querySelector('input[name="rating"]:checked');
+      return checked ? Number(checked.value) : 0;
+    }
+    function sync() {
+      var value = rating();
+      low.hidden = !(value >= 1 && value <= 3);
+      high.hidden = !(value >= 4);
+      if (suggestion) suggestion.required = value >= 4;
+    }
+    form.querySelectorAll('input[name="rating"]').forEach(function (input) {
+      input.addEventListener("change", function () {
+        // 低分校验失败后切到高分时，隐藏控件上的 customError 会让提交静默失效
+        frictionBoxes.forEach(function (box) { box.setCustomValidity(""); });
+        sync();
+      });
+    });
+    frictionBoxes.forEach(function (box) {
+      box.addEventListener("change", function () {
+        frictionBoxes.forEach(function (item) { item.setCustomValidity(""); });
+      });
+    });
+    form.addEventListener("submit", function (event) {
+      frictionBoxes.forEach(function (box) { box.setCustomValidity(""); });
+      if (rating() >= 1 && rating() <= 3) {
+        var picked = frictionBoxes.some(function (box) { return box.checked; });
+        if (!picked) {
+          frictionBoxes[0].setCustomValidity("至少选一项不顺手的地方。");
+          frictionBoxes[0].reportValidity();
+          event.preventDefault();
+        }
+      }
+    });
+    sync();
+  })();
+</script>
+{% endif %}

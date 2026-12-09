@@ -1,0 +1,36 @@
+{% extends "core/base.html" %}
+{% load static %}
+{% block title %}登录{% endblock %}
+{% block appbar %}{% endblock %}
+
+{% block content %}
+<div class="auth-wrap">
+  <div class="auth-card">
+    <div class="auth-head">
+      {% if brand.logo %}
+      <span class="brand-mark">
+        <img class="brand-logo-light" src="{% static brand.logo %}" alt="{{ brand.logo_alt }}" width="40" height="40">
+        <img class="brand-logo-dark" src="{% static brand.logo_dark %}" alt="{{ brand.logo_alt }}" width="40" height="40">
+      </span>
+      {% endif %}
+      <h1>统一登录</h1>
+      <p>账号由管理员开通，用户名是姓名拼音加年级</p>
+      {% if next_host %}<p class="helptext">登录后将返回 {{ next_host }}</p>{% endif %}
+    </div>
+    <div class="card">
+      <form class="stack" method="post">
+        {% csrf_token %}
+        {{ form.non_field_errors }}
+        {% for field in form %}
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field.errors }}
+          {{ field }}
+        {% endfor %}
+        <input type="hidden" name="next" value="{{ next }}">
+        <button type="submit">登录</button>
+      </form>
+    </div>
+    <p class="helptext auth-foot">忘记密码请联系管理员重置</p>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,270 @@
+{
+  "board-default": {
+    "page": "board",
+    "pageH": 1000,
+    "elements": {
+      "stat-grid": {
+        "x": 176,
+        "y": 145,
+        "w": 1248,
+        "h": 98
+      },
+      "stat-strip": {
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      "toolbar": {
+        "x": 177,
+        "y": 260,
+        "w": 1246,
+        "h": 53
+      },
+      "table-head": {
+        "x": 177,
+        "y": 368,
+        "w": 1246,
+        "h": 37
+      },
+      "row-first": {
+        "x": 177,
+        "y": 404,
+        "w": 1246,
+        "h": 38
+      },
+      "batch-bar": {
+        "x": 176,
+        "y": 259,
+        "w": 1248,
+        "h": 527
+      }
+    }
+  },
+  "board-filtered": {
+    "page": "board",
+    "pageH": 1000,
+    "elements": {
+      "stat-grid": {
+        "x": 176,
+        "y": 145,
+        "w": 1248,
+        "h": 98
+      },
+      "toolbar": {
+        "x": 177,
+        "y": 260,
+        "w": 1246,
+        "h": 53
+      },
+      "row-first": {
+        "x": 177,
+        "y": 404,
+        "w": 1246,
+        "h": 38
+      },
+      "search-input": {
+        "x": 996,
+        "y": 270,
+        "w": 176,
+        "h": 32
+      }
+    }
+  },
+  "panel-item": {
+    "page": "panel",
+    "pageH": 1000,
+    "elements": {
+      "panel": {
+        "x": 880,
+        "y": 0,
+        "w": 720,
+        "h": 1000
+      },
+      "panel-head": {
+        "x": 881,
+        "y": 0,
+        "w": 719,
+        "h": 82
+      },
+      "panel-body": {
+        "x": 899,
+        "y": 104,
+        "w": 683,
+        "h": 158
+      }
+    }
+  },
+  "board-review": {
+    "page": "board",
+    "pageH": 1000,
+    "elements": {
+      "modal": {
+        "x": 0,
+        "y": 0,
+        "w": 1600,
+        "h": 1000
+      },
+      "review-context": {
+        "x": 599,
+        "y": 434,
+        "w": 402,
+        "h": 19
+      },
+      "review-comment": {
+        "x": 599,
+        "y": 463,
+        "w": 402,
+        "h": 76
+      }
+    }
+  },
+  "board-settlement": {
+    "page": "board",
+    "pageH": 1000,
+    "elements": {
+      "stat-grid": {
+        "x": 176,
+        "y": 145,
+        "w": 1248,
+        "h": 207
+      },
+      "row-first": {
+        "x": 177,
+        "y": 513,
+        "w": 1246,
+        "h": 38
+      },
+      "settlement-cell": {
+        "x": 1139,
+        "y": 513,
+        "w": 174,
+        "h": 38
+      }
+    }
+  },
+  "batch-staging": {
+    "page": "batch",
+    "pageH": 2298,
+    "elements": {
+      "file-grid": {
+        "x": 193,
+        "y": 606,
+        "w": 898,
+        "h": 1564
+      },
+      "file-card-first": {
+        "x": 193,
+        "y": 606,
+        "w": 216,
+        "h": 520
+      },
+      "steps": {
+        "x": 193,
+        "y": 300,
+        "w": 898,
+        "h": 27
+      },
+      "summary": {
+        "x": 193,
+        "y": 557,
+        "w": 898,
+        "h": 39
+      },
+      "ai-log": {
+        "x": 1124,
+        "y": 145,
+        "w": 300,
+        "h": 423
+      }
+    }
+  },
+  "batch-paired": {
+    "page": "batch",
+    "pageH": 3332,
+    "elements": {
+      "group-list": {
+        "x": 193,
+        "y": 738,
+        "w": 898,
+        "h": 1890
+      },
+      "group-first": {
+        "x": 193,
+        "y": 738,
+        "w": 898,
+        "h": 335
+      },
+      "ai-log": {
+        "x": 1124,
+        "y": 690,
+        "w": 300,
+        "h": 450
+      },
+      "steps": {
+        "x": 193,
+        "y": 300,
+        "w": 898,
+        "h": 27
+      }
+    },
+    "groups": [
+      {
+        "top": 0,
+        "height": 335
+      },
+      {
+        "top": 347,
+        "height": 391
+      },
+      {
+        "top": 750,
+        "height": 391
+      },
+      {
+        "top": 1154,
+        "height": 390
+      },
+      {
+        "top": 1556,
+        "height": 334
+      }
+    ]
+  },
+  "batch-submit-confirm": {
+    "page": "batch",
+    "pageH": 2928,
+    "elements": {
+      "modal": {
+        "x": 0,
+        "y": 618,
+        "w": 1600,
+        "h": 1000
+      },
+      "dialog": {
+        "x": 580,
+        "y": 918,
+        "w": 440,
+        "h": 400
+      },
+      "confirm-list": {
+        "x": 599,
+        "y": 965,
+        "w": 402,
+        "h": 202
+      },
+      "target-row": {
+        "x": 599,
+        "y": 1187,
+        "w": 249,
+        "h": 19
+      },
+      "confirm": {
+        "x": 820,
+        "y": 1265,
+        "w": 181,
+        "h": 34
+      }
+    }
+  }
+}

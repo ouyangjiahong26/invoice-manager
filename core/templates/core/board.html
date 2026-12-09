@@ -1,0 +1,414 @@
+{% extends "core/base.html" %}
+{% load static %}
+{% block title %}报销表格{% endblock %}
+
+{% block content %}
+{% include "core/_update_notice.html" %}
+<div class="page-head board-page-head">
+  <div>
+    <h1>报销表格</h1>
+    <p class="page-desc">
+      {% if current_batch %}
+        {{ current_batch.group.name }} · {{ current_batch.name }} · {{ current_batch.status_label }}{% if current_batch.is_submitted %} · 结清 {{ current_batch.settled_count }}/{{ current_batch.approved_count }}{% endif %} · 共 {{ summary.total }} 条 · 序号按本批已通过条目连续编号
+      {% elif batch_state %}
+        当前筛选下没有批次
+      {% else %}
+        还没有报销批次
+      {% endif %}
+    </p>
+  </div>
+  {% if batches %}
+    <div class="page-actions">
+      {% if can_export_current %}
+        <a class="btn secondary" href="{{ download_origin }}{% url 'export_excel' %}?batch={{ current_batch.pk }}">导出 Excel</a>
+        <a class="btn secondary" href="{{ download_origin }}{% url 'export_invoice_ledger' %}?batch={{ current_batch.pk }}">导出发票号码台账</a>
+        <a class="btn secondary" href="{{ download_origin }}{% url 'export_zip' %}?batch={{ current_batch.pk }}">导出 zip</a>
+      {% endif %}
+      {% if can_report_current %}
+        <form method="post" action="{% url 'batch_report' current_batch.pk %}"
+              data-confirm-title="上报批次"
+              data-confirm="上报后本批条目内容冻结，只能更新结算。确定上报？"
+              data-confirm-label="上报">
+          {% csrf_token %}
+          <button type="submit" class="btn">上报</button>
+        </form>
+      {% endif %}
+      {% if user.is_staff and current_batch.is_submitted and not current_batch.is_archived %}
+        <form method="post" action="{% url 'batch_withdraw' current_batch.pk %}"
+              {% if not can_withdraw_current %}title="已有结算记录，不能撤回上报"{% endif %}
+              data-confirm-title="撤回上报"
+              data-confirm="撤回上报会把批次恢复为未上报并解锁条目编辑，确定撤回？"
+              data-confirm-label="撤回上报">
+          {% csrf_token %}
+          <button type="submit" class="btn secondary" {% if not can_withdraw_current %}disabled{% endif %}>撤回上报</button>
+        </form>
+      {% endif %}
+      {% if can_unarchive_current %}
+        <form method="post" action="{% url 'batch_unarchive' current_batch.pk %}"
+              data-confirm-title="解除归档"
+              data-confirm="解除归档后可修正结算，再次结清时自动重新归档。确定解除？"
+              data-confirm-label="解除归档">
+          {% csrf_token %}
+          <button type="submit" class="btn secondary">解除归档</button>
+        </form>
+      {% endif %}
+      {% if can_submit_current %}
+      <button type="button" id="new-item-btn" data-group="{{ current_batch.group_id }}" data-batch="{{ current_batch.pk }}">新建条目</button>
+      {% endif %}
+    </div>
+  {% endif %}
+</div>
+
+{% if user.is_staff and not groups %}
+  <div class="card empty-state">
+    <div class="empty-title">还没有组</div>
+    <p>先在后台创建组，再创建报销批次。</p>
+    <a class="btn" href="/admin/auth/group/add/">去后台建组</a>
+  </div>
+{% elif not batches and batch_state %}
+  <div class="card empty-state">
+    <div class="empty-title">当前筛选下没有批次</div>
+    <p>换一个批次状态筛选试试。</p>
+    <a class="btn secondary" href="{% url 'board' %}">显示全部批次</a>
+  </div>
+{% elif not batches %}
+  <div class="card empty-state">
+    {% if creatable_groups %}
+      <div class="empty-title">还没有报销批次</div>
+      <p>{% if user.is_staff %}选择组并创建第一个批次，学生提交时可选择本组的未上报批次。{% else %}先创建自己的批次，再提交条目。{% endif %}</p>
+      <form method="post" action="{% url 'batch_add' %}" class="stack">
+        {% csrf_token %}
+        <label for="new-batch-group">组</label>
+        <select id="new-batch-group" name="group" required>
+          {% for group in creatable_groups %}<option value="{{ group.pk }}">{{ group.name }}</option>{% endfor %}
+        </select>
+        <label for="new-batch-name">批次名称</label>
+        <input type="text" id="new-batch-name" name="name" maxlength="100" required
+               placeholder="如：20260924 报销批次">
+        <button type="submit">创建批次</button>
+      </form>
+    {% elif groups %}
+      <div class="empty-title">还没有报销批次</div>
+      <p>该组还没有报销批次，请联系管理员创建批次后再提交。</p>
+    {% else %}
+      <div class="empty-title">尚未分配组</div>
+      <p>你的账号尚未分配组，请联系管理员。</p>
+    {% endif %}
+  </div>
+{% else %}
+
+<details class="stat-strip">
+  <summary>
+    <span class="stat-strip-line"><span class="stat-strip-label">待审核</span><span class="stat-strip-value tone-warning" data-summary="pending">{{ summary.pending }}</span></span>
+    <span class="stat-strip-line"><span class="stat-strip-label">本批</span><span class="stat-strip-value" data-summary="total">{{ summary.total }}</span><span class="stat-strip-label">条</span></span>
+    <span class="stat-strip-toggle">统计</span>
+  </summary>
+  <div class="stat-strip-more">
+    <span>已通过 <b data-summary="approved">{{ summary.approved }}</b></span>
+    {% if current_batch.is_submitted %}<span>结清 <b>{{ current_batch.settled_count }}/{{ current_batch.approved_count }}</b></span>{% endif %}
+    <span data-when="filtered" {% if not summary.filtered %}hidden{% endif %}>金额按当前筛选 <b data-summary="shown">{{ summary.shown }}</b> 条统计</span>
+    <span data-when="unfiltered" {% if summary.filtered %}hidden{% endif %}>金额按本批 <b data-summary="total">{{ summary.total }}</b> 条统计</span>
+    <span>实付款合计 <b>¥<span data-summary="actual_total">{{ summary.actual_total|floatformat:2 }}</span></b></span>
+    <span>发票金额 <b>¥<span data-summary="invoice_total">{{ summary.invoice_total|floatformat:2 }}</span></b></span>
+  </div>
+</details>
+
+<div class="stat-grid">
+  <div class="stat">
+    <div class="stat-label">本批条目</div>
+    <div class="stat-value" data-summary="total">{{ summary.total }}</div>
+    <div class="stat-hint">{{ current_batch.name }}</div>
+  </div>
+  <div class="stat">
+    <div class="stat-label">待审核</div>
+    <div class="stat-value tone-warning" data-summary="pending">{{ summary.pending }}</div>
+    <div class="stat-hint">等待管理员处理</div>
+  </div>
+  <div class="stat">
+    <div class="stat-label">已通过</div>
+    <div class="stat-value tone-success" data-summary="approved">{{ summary.approved }}</div>
+    <div class="stat-hint">导出 <span data-summary="exportable">{{ summary.exportable }}</span> 条，财务退回与不再上报除外</div>
+  </div>
+  {% if current_batch.is_submitted %}
+  <div class="stat">
+    <div class="stat-label">结清</div>
+    <div class="stat-value">{{ current_batch.settled_count }}/{{ current_batch.approved_count }}</div>
+    <div class="stat-hint">到账或不再上报</div>
+  </div>
+  {% endif %}
+  <div class="stat">
+    <div class="stat-label">实付款合计</div>
+    <div class="stat-value">¥<span data-summary="actual_total">{{ summary.actual_total|floatformat:2 }}</span></div>
+    <div class="stat-hint"><span data-when="filtered" {% if not summary.filtered %}hidden{% endif %}>当前筛选 <span data-summary="shown">{{ summary.shown }}</span> 条</span><span data-when="unfiltered" {% if summary.filtered %}hidden{% endif %}>本批 <span data-summary="total">{{ summary.total }}</span> 条</span> · 发票金额 <span>¥<span data-summary="invoice_total">{{ summary.invoice_total|floatformat:2 }}</span></span></div>
+  </div>
+</div>
+
+{% if page_count > 1 %}
+<nav class="board-pagination" aria-label="看板分页">
+  <span>共 {{ total_rows }} 行 · 第 {{ page_number }} / {{ page_count }} 页</span>
+  {% if page_number > 1 %}<a href="{% querystring page=page_number|add:-1 %}">上一页</a>{% endif %}
+  {% if page_number < page_count %}<a href="{% querystring page=page_number|add:'1' %}">下一页</a>{% endif %}
+</nav>
+{% endif %}
+
+<div class="board-card">
+  <div class="board-toolbar">
+    <label class="toolbar-item filter-optional">批次状态
+      <select id="batch-state-select">
+        <option value="">全部</option>
+        {% for value, label in batch_state_choices %}
+          <option value="{{ value }}" {% if batch_state == value %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="toolbar-item">批次
+      <select id="batch-select">
+        {% for group, group_batches, show_creator in batch_groups %}
+          <optgroup label="{{ group.name }}">
+            {% for b in group_batches %}
+              <option value="{{ b.pk }}" {% if current_batch.pk == b.pk %}selected{% endif %}>{{ b.name }}{% if show_creator and b.created_by %}（{{ b.created_by.get_full_name|default:b.created_by.username }}）{% endif %} · {{ b.status_label }}{% if b.is_submitted and not b.is_archived %} {{ b.settled_count }}/{{ b.approved_count }}{% endif %}</option>
+            {% endfor %}
+          </optgroup>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="toolbar-item filter-optional">类别
+      <select id="category-select">
+        <option value="">全部</option>
+        {% for c in categories %}
+          <option value="{{ c.pk }}" {% if category_id == c.pk|stringformat:"s" %}selected{% endif %}>{{ c.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="toolbar-item filter-optional">付款人
+      <select id="payer-select">
+        <option value="">全部</option>
+        {% for p in payer_filters %}
+          <option value="{{ p.key }}" {% if payer_key == p.key %}selected{% endif %}>{{ p.label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <form id="search-form" class="toolbar-item">
+      <input type="search" id="search-input" placeholder="搜索明细" value="{{ q }}">
+    </form>
+    <button type="button" class="filters-toggle" id="filters-toggle" aria-expanded="false">筛选</button>
+    <span class="spacer"></span>
+    {% if creatable_groups %}{% include "core/_batch_add_form.html" with extra_class="new-batch-wide" %}{% endif %}
+  </div>
+  <div class="board-toolbar">
+    <div class="seg" id="status-filters">
+      <a data-status="">全部</a>
+      {% for value, label in status_choices %}
+        <a data-status="{{ value }}">{{ label }}</a>
+      {% endfor %}
+    </div>
+    {% if creatable_groups %}{% include "core/_batch_add_form.html" with extra_class="new-batch-narrow filter-optional" %}{% endif %}
+    {% if current_batch.is_submitted or settlement_filter %}
+      <label class="toolbar-item filter-optional">结算
+        <select id="settlement-select">
+          <option value="">全部</option>
+          {% for value, label in settlement_choices %}
+            <option value="{{ value }}" {% if settlement_filter == value %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+    {% endif %}
+    {% if selectable_count %}<button type="button" class="secondary small select-all-narrow" id="select-all-narrow">全选</button>{% endif %}
+    <span class="spacer"></span>
+    <span class="helptext">
+      {% if can_review_current and not current_batch.is_submitted %}
+        {% if user.is_staff %}点击行编辑，拖动行首在类别内调序，点状态改审核结果{% else %}点击行查看详情，点状态改审核结果{% endif %}
+      {% else %}
+        点击行查看详情与附件
+      {% endif %}
+    </span>
+  </div>
+  {% if selectable_count %}
+  <div class="bulk-bar" id="bulk-bar" hidden>
+    <span id="bulk-count">已选 0 条</span>
+    <select id="bulk-category" aria-label="目标类别">
+      <option value="">改类别…</option>
+      {% for c in categories %}<option value="{{ c.pk }}">{{ c.name }}</option>{% endfor %}
+    </select>
+    <button type="button" class="secondary small" id="bulk-category-apply" disabled>改类别</button>
+    {% if reviewable_count %}
+    <input type="text" id="bulk-review-comment" maxlength="200" placeholder="审核批语（批量通过必填）" aria-label="审核批语">
+    <button type="button" class="secondary small" id="bulk-approve" disabled>批量通过</button>
+    {% endif %}
+    <button type="button" class="danger small" id="bulk-delete" disabled>删除选中</button>
+    <button type="button" class="secondary small" id="bulk-clear">取消选择</button>
+  </div>
+  {% endif %}
+  <div class="table-wrap board-table-wrap">
+    <table class="board-table" id="board-table">
+      <thead>
+        <tr>
+          {% if user.is_staff and not current_batch.is_submitted %}<th class="drag-col"></th>{% endif %}
+          <th class="select-col">{% if selectable_count %}<input type="checkbox" id="select-all" aria-label="全选当前可操作条目">{% endif %}</th>
+          <th class="sortable num" data-col="seq">序号</th>
+          <th class="sortable">明细</th>
+          <th class="sortable">类别</th>
+          <th class="sortable num">实付款</th>
+          <th class="sortable num">发票金额</th>
+          <th class="sortable">付款人</th>
+          <th class="sortable">状态</th>
+          <th class="sortable">结算</th>
+          <th>附件</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody id="board-tbody">
+        {% for row in rows %}
+        <tr data-pk="{{ row.item.pk }}"
+            data-category-id="{{ row.item.category_id }}" data-owner-id="{{ row.item.owner_id|default:'' }}"
+            data-payer-key="{{ row.payer_key }}" data-payer-name="{{ row.item.payer_name }}"
+            data-status="{{ row.item.status }}" data-settlement="{{ row.item.settlement_status }}"
+            data-split-count="{{ row.split_count }}" data-split-group="{{ row.item.split_group }}"{% if row.reviewable %} data-reviewable="1"{% endif %}{% if row.can_delete %} data-deletable="1"{% endif %}{% if row.can_edit %} data-editable="1"{% endif %}>
+          {% if user.is_staff and not current_batch.is_submitted %}<td class="drag-handle" title="拖拽调整类别内顺序">⋮⋮</td>{% endif %}
+          <td class="select-col">{% if row.selectable %}<label class="row-select-wrap"><input type="checkbox" class="row-select" value="{{ row.item.pk }}" aria-label="选择 {{ row.item.title }}"></label>{% endif %}</td>
+          <td class="num seq" data-label="序号">{{ row.seq|default_if_none:"—" }}</td>
+          <td class="cell-title{% if row.can_edit %} editable{% endif %}" data-field="title"><span class="title-text">{{ row.item.title }}</span>{% if row.split_count %}<span class="badge split" title="与同组另外 {{ row.split_count }} 条共享支付记录">拆分组</span>{% endif %}{% if row.missing_payment_side %}<span class="badge pending" title="缺少支付记录或对公转账凭证，不能提交或通过审核">缺支付</span>{% endif %}</td>
+          <td class="cell-category{% if row.can_edit %} editable{% endif %}" data-field="category" data-label="类别" data-payer="{{ row.item.payer_name }}" title="{{ row.item.category.name }}">{{ row.item.category.name }}</td>
+          <td class="num cell-amount{% if row.can_edit %} editable{% endif %}" data-field="actual_amount" data-label="实付款">{{ row.item.actual_amount }}</td>
+          <td class="num cell-amount col-invoice{% if row.can_edit %} editable{% endif %}" data-field="invoice_amount" data-label="发票金额">{% if row.item.invoice_amount is not None %}{{ row.item.invoice_amount }}{% endif %}</td>
+          <td class="cell-payer{% if user.is_staff and not current_batch.is_submitted and row.item.owner_id %} editable{% endif %}" data-field="payer" data-label="付款人" title="{{ row.item.payer_name }}">{{ row.item.payer_name }}</td>
+          <td class="cell-status{% if row.can_review %} editable{% endif %}" data-field="status" data-label="状态"><span class="badge {{ row.item.status }}">{{ row.item.get_status_display }}</span></td>
+          <td class="cell-settlement col-settlement{% if row.can_settle %} editable{% endif %}" data-field="settlement" data-label="结算"
+              title="{% if row.item.paid_on %}到账日期 {{ row.item.paid_on|date:'Y-m-d' }}{% endif %}{% if row.item.settlement_reason %}结算原因 {{ row.item.settlement_reason }}{% endif %}"><span class="badge settlement {{ row.item.settlement_status }}">{{ row.item.get_settlement_status_display }}</span>{% if row.item.paid_on %}<span class="settlement-date">{{ row.item.paid_on|date:"m-d" }}</span>{% endif %}</td>
+          <td class="attach-count col-attach" data-label="附件"
+              title="发票 {{ row.counts.invoice }} · 支付 {{ row.counts.payment }}{% if row.counts.transfer %} · 转账 {{ row.counts.transfer }}{% endif %} · 退款 {{ row.counts.refund }}{% if row.counts.discount %} · 优惠 {{ row.counts.discount }}{% endif %}{% if row.counts.deduction %} · 扣款 {{ row.counts.deduction }}{% endif %}{% if row.counts.order %} · 订单 {{ row.counts.order }}{% endif %}{% if row.counts.support %} · 证明 {{ row.counts.support }}{% endif %}{% if row.counts.item %} · 实物 {{ row.counts.item }}{% endif %}">{{ row.counts.invoice }}/{{ row.counts.payment }}{% if row.counts.transfer %}+{{ row.counts.transfer }}转{% endif %}{% if row.counts.refund %}/{{ row.counts.refund }}{% endif %}{% if row.counts.discount %} 优惠{{ row.counts.discount }}{% endif %}{% if row.counts.deduction %} 扣款{{ row.counts.deduction }}{% endif %}{% if row.counts.order %}/{{ row.counts.order }}{% endif %}{% if row.counts.support %}/{{ row.counts.support }}{% endif %}{% if row.counts.item %}/{{ row.counts.item }}{% endif %}</td>
+          <td class="cell-actions">
+            {% if row.can_review and row.item.status == "pending" %}
+            <div class="quick-review">
+              <button type="button" class="secondary small quick-review-btn" data-quick-status="approved">通过</button>
+              <button type="button" class="secondary small quick-review-btn" data-quick-status="rejected">退回</button>
+            </div>
+            {% endif %}
+            {% if row.can_delete %}<button type="button" class="danger small row-del">删</button>{% endif %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr class="empty-row"><td colspan="{% if user.is_staff and not current_batch.is_submitted %}12{% else %}11{% endif %}">当前筛选下没有条目</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if batch_logs %}
+<div class="board-card">
+  <details class="batch-logs">
+    <summary>批次操作记录</summary>
+    <div class="table-wrap">
+      <table class="panel-audit">
+        <thead><tr><th>时间</th><th>操作人</th><th>动作</th></tr></thead>
+        <tbody>
+          {% for log in batch_logs %}
+          <tr>
+            <td data-label="时间">{{ log.created_at|date:"Y-m-d H:i" }}</td>
+            <td data-label="操作人">{{ log.actor_name|default:"系统" }}</td>
+            <td data-label="动作">{{ log.get_action_display }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </details>
+</div>
+{% endif %}
+{% endif %}
+
+<template id="inline-selects">
+  <select data-field="category">
+    {% for c in categories %}<option value="{{ c.pk }}">{{ c.name }}</option>{% endfor %}
+  </select>
+  <select data-field="status">
+    {% for value, label in status_choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+  </select>
+  <select data-field="settlement">
+    {% for value, label in settlement_choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+  </select>
+  <select data-field="payer">
+    {% for p in payer_accounts %}<option value="{{ p.pk }}">{{ p.get_full_name|default:p.username }}</option>{% endfor %}
+  </select>
+</template>
+
+<template id="card-template">
+  <div class="attach-card">
+    <div class="attach-preview"></div>
+    <div class="attach-body">
+      <div class="attach-name"></div>
+      <div class="attach-status">等待识别…</div>
+      <div class="attach-fields"></div>
+      <div class="attach-suggestions"></div>
+      <div class="timeline"></div>
+      <div class="attach-actions"><button type="button" class="secondary small attach-remove">移除</button></div>
+    </div>
+  </div>
+</template>
+
+<form id="board-csrf" hidden>{% csrf_token %}</form>
+
+{{ category_order|json_script:"category-order-data" }}
+<script>
+  window.BOARD_BOOTSTRAP = {
+    adviceEnabled: {% if advice_available %}true{% else %}false{% endif %},
+    batchName: "{{ current_batch.name|escapejs }}",
+    categoryOrder: JSON.parse(document.getElementById("category-order-data").textContent),
+    urls: {
+      itemBulkCategory: "{% url 'item_bulk_category' %}",
+      itemBulkReview: "{% url 'item_bulk_review' %}",
+      itemBulkDelete: "{% url 'item_bulk_delete' %}",
+      itemDraftCheck: "{% url 'item_draft_check' %}",
+      itemPrefill: "{% url 'item_prefill' %}",
+      itemSuggest: "{% url 'item_suggest' %}",
+      itemCreate: "{% url 'item_create' %}",
+    },
+  };
+</script>
+<script src="{% static 'core/js/board.js' %}" defer></script>
+{% endblock %}
+
+{% block overlays %}
+<aside id="panel" role="dialog" aria-modal="true" aria-label="条目详情" tabindex="-1" hidden></aside>
+<div id="panel-mask" aria-hidden="true" hidden></div>
+<div id="toast" role="status" aria-live="polite" aria-atomic="true" data-backdrop-keep data-open="false">
+  <span id="toast-message" hidden></span>
+  <ul id="toast-list" hidden></ul>
+  <span id="toast-action" hidden></span>
+  <button type="button" id="toast-close" class="toast-close" aria-label="关闭提示" hidden>关闭</button>
+</div>
+<div id="review-modal" role="dialog" aria-modal="true" aria-labelledby="review-title" tabindex="-1" hidden>
+  <form id="review-form">
+    <h3 id="review-title">审核</h3>
+    <div class="review-context" id="review-context"></div>
+    <label id="review-group-row" class="checkline" hidden><input type="checkbox" id="review-apply-group" checked> 同时应用到同组另外 <span id="review-group-count"></span> 条</label>
+    <textarea id="review-comment" rows="3" maxlength="200" placeholder="退回原因等，学生可见"></textarea>
+    <div class="review-error" id="review-error" hidden></div>
+    <div class="review-actions">
+      <button type="button" class="secondary" id="review-cancel">取消</button>
+      <button type="submit" id="review-confirm">确认</button>
+    </div>
+  </form>
+</div>
+<div id="settlement-modal" role="dialog" aria-modal="true" aria-labelledby="settlement-title" tabindex="-1" hidden>
+  <form id="settlement-form">
+    <h3 id="settlement-title">更新结算</h3>
+    <div class="review-context" id="settlement-context"></div>
+    <label id="settlement-group-row" class="checkline" hidden><input type="checkbox" id="settlement-apply-group" checked> 同时应用到同组另外 <span id="settlement-group-count"></span> 条</label>
+    <label for="settlement-status">结算状态</label>
+    <select id="settlement-status">
+      {% for value, label in settlement_choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+    </select>
+    <label for="settlement-paid-on" id="settlement-date-row">到账日期</label>
+    <input type="date" id="settlement-paid-on">
+    <label for="settlement-reason" id="settlement-reason-row">原因</label>
+    <textarea id="settlement-reason" rows="3" maxlength="200" placeholder="财务退回或不再上报的原因"></textarea>
+    <div class="review-error" id="settlement-error" hidden></div>
+    <div class="review-actions">
+      <button type="button" class="secondary" id="settlement-cancel">取消</button>
+      <button type="submit" id="settlement-confirm">保存</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

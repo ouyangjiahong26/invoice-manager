@@ -1,0 +1,76 @@
+{% if update_notices %}
+<script>
+  // 当前浏览器关闭过本版公告时，在卡片解析前打上标记，避免先闪一下再隐藏
+  (function () {
+    try {
+      if (localStorage.getItem("invoice-manager.update-notice.seen:{{ user.pk }}") === "{{ app_version }}") {
+        document.documentElement.setAttribute("data-update-seen", "");
+      }
+    } catch (e) {}
+  })();
+</script>
+<section class="update-notice" id="update-notice" aria-labelledby="update-notice-title">
+  <span class="update-notice-icon" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>
+    </svg>
+  </span>
+  <div class="update-notice-main">
+    <div class="update-notice-head">
+      <span class="update-notice-title" id="update-notice-title">{% if update_notices|length > 1 %}登录以来的更新{% else %}本次更新{% endif %}</span>
+      <button type="button" class="ghost small update-notice-close" id="update-notice-close" aria-label="关闭更新公告">关闭</button>
+    </div>
+    <div class="update-notice-body" id="update-notice-body" role="region" aria-label="更新内容" tabindex="0">
+      {% for release in update_notices %}
+        <div class="update-release">
+          <div class="update-release-head">
+            <span class="update-notice-version">v{{ release.version }}</span>
+            {% if release.date %}<span class="update-notice-date">{{ release.date }}</span>{% endif %}
+          </div>
+          {% for section in release.sections %}
+            <div class="update-notice-section">
+              <span class="update-notice-label">{{ section.label }}</span>
+              <ul class="update-notice-items">
+                {% for item in section.items %}<li>{{ item }}</li>{% endfor %}
+              </ul>
+            </div>
+          {% empty %}
+            <p class="update-notice-empty">本版没有列出更新要点，见全部版本。</p>
+          {% endfor %}
+        </div>
+      {% endfor %}
+    </div>
+    <div class="update-notice-foot">
+      <span class="update-notice-invite">欢迎参与系统维护，发现问题或想改进，可以在仓库提 issue 或提交合并请求。</span>
+      <span class="update-notice-links">
+        <a href="{% url 'changelog' %}">全部版本</a>
+        {% if app_repo_url %}<a href="{{ app_repo_url }}" target="_blank" rel="noopener">代码仓库</a>{% endif %}
+        {% if contributing_url %}<a href="{{ contributing_url }}" target="_blank" rel="noopener">贡献指南</a>{% endif %}
+      </span>
+    </div>
+  </div>
+</section>
+<script>
+  (function () {
+    var notice = document.getElementById("update-notice");
+    var close = document.getElementById("update-notice-close");
+    if (!notice || !close) return;
+    // 滚动区只在真的溢出时进入 Tab 顺序，避免内容不多时多一个空停靠点
+    var noticeBody = document.getElementById("update-notice-body");
+    function syncScrollable() {
+      if (!noticeBody) return;
+      if (noticeBody.scrollHeight > noticeBody.clientHeight) {
+        noticeBody.setAttribute("tabindex", "0");
+      } else {
+        noticeBody.removeAttribute("tabindex");
+      }
+    }
+    syncScrollable();
+    window.addEventListener("resize", syncScrollable);
+    close.addEventListener("click", function () {
+      try { localStorage.setItem("invoice-manager.update-notice.seen:{{ user.pk }}", "{{ app_version }}"); } catch (e) {}
+      notice.hidden = true;
+    });
+  })();
+</script>
+{% endif %}

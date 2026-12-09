@@ -1,0 +1,33 @@
+{% extends "core/base.html" %}
+{% block title %}全部版本 · 报销管理系统{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>全部版本</h1>
+    <p class="page-desc">从新到旧，条目取自更新日志的版本段。</p>
+  </div>
+  {% if app_repo_url %}
+    <div class="page-actions">
+      <a class="btn secondary" href="{{ app_repo_url }}/blob/main/CHANGELOG.md" target="_blank" rel="noopener">在仓库看原文</a>
+    </div>
+  {% endif %}
+</div>
+{% for release in releases %}
+<section class="card release-card">
+  <div class="card-title">
+    <h2>v{{ release.version }}</h2>
+    {% if release.date %}<span class="release-date">{{ release.date }}</span>{% endif %}
+  </div>
+  {% for section in release.sections %}
+    <div class="release-section">
+      <h3>{{ section.label }}</h3>
+      <ul>{% for item in section.items %}<li>{{ item }}</li>{% endfor %}</ul>
+    </div>
+  {% empty %}
+    <p class="helptext">本版没有可展示的条目。</p>
+  {% endfor %}
+</section>
+{% empty %}
+<div class="card"><p class="helptext">更新日志为空。</p></div>
+{% endfor %}
+{% endblock %}

@@ -1,0 +1,131 @@
+{% load static %}<!DOCTYPE html>
+<html lang="zh-hans" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>先用 60 秒了解报销管理系统</title>
+  <link rel="icon" href="{% static 'core/favicon.ico' %}" type="image/x-icon">
+  <script>
+    // 与主界面同一套主题判断，避免进场页与表格之间亮暗跳变
+    (function () {
+      try {
+        var stored = localStorage.getItem("theme");
+        var dark = stored ? stored === "dark"
+          : window.matchMedia("(prefers-color-scheme: dark)").matches;
+        document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+      } catch (e) {}
+    })();
+  </script>
+  <style>
+{% include "core/_design.css" %}
+.welcome-page {
+  display: grid;
+  place-items: center;
+  padding: 40px 20px;
+}
+.welcome-shell {
+  display: grid;
+  gap: 20px;
+  width: 100%;
+  max-width: 1040px;
+}
+.welcome-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.welcome-brand .brand-mark {
+  width: 44px;
+  height: 44px;
+}
+.welcome-brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+.welcome-brand-name {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.welcome-title {
+  margin: 4px 0 6px;
+  font-size: 34px;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+.welcome-lede {
+  margin: 0;
+  max-width: 46em;
+  color: var(--muted-foreground);
+  font-size: 16px;
+  line-height: 1.6;
+}
+.welcome-player {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: #000;
+  box-shadow: var(--shadow-lg);
+}
+.welcome-player video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #000;
+}
+.welcome-missing {
+  padding: 56px 24px;
+  text-align: center;
+  color: var(--muted-foreground-strong);
+  background: var(--muted);
+  font-size: 15px;
+}
+.welcome-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  margin: 0;
+}
+@media (max-width: 640px) {
+  .welcome-page { padding: 24px 16px; }
+  .welcome-title { font-size: 26px; }
+}
+  </style>
+</head>
+<body class="welcome-page">
+  <main class="welcome-shell">
+    <header class="welcome-brand">
+      {% if brand.logo %}
+      <span class="brand-mark">
+        <img class="brand-logo-light" src="{% static brand.logo %}" alt="{{ brand.logo_alt }}" width="44" height="44">
+        <img class="brand-logo-dark" src="{% static brand.logo_dark %}" alt="{{ brand.logo_alt }}" width="44" height="44">
+      </span>
+      {% endif %}
+      <span class="welcome-brand-text">
+        <span class="welcome-brand-name">{{ brand.name }}</span>
+      </span>
+    </header>
+    <div>
+      <h1 class="welcome-title">先用 60 秒，看看报销怎么跑完。</h1>
+      <p class="welcome-lede">整批上传票据，自动识别与配对，行内审核、结算归档，最后一键导出 Excel 汇总与票据 zip。</p>
+    </div>
+    {% if video_available %}
+      <div class="welcome-player">
+        <video controls playsinline autoplay muted preload="metadata"{% if brand.promo_cover %} poster="{% static brand.promo_cover %}?v={{ promo_version }}"{% endif %}>
+          <source src="{% url 'welcome_video' %}?v={{ promo_version }}" type="video/mp4">
+        </video>
+      </div>
+    {% else %}
+      <div class="welcome-player welcome-missing">宣传片文件暂未就绪，可以直接进入系统。</div>
+    {% endif %}
+    <form class="welcome-actions" method="post" action="{% url 'welcome_enter' %}">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ next_url }}">
+      <button class="btn" type="submit">进入系统</button>
+    </form>
+  </main>
+</body>
+</html>

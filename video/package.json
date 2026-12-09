@@ -1,0 +1,34 @@
+{
+  "name": "invoice-manager-video",
+  "version": "0.1.0",
+  "private": true,
+  "description": "报销管理系统宣传片 Remotion 工程",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "render": "node scripts/render.mjs",
+    "still": "remotion still src/index.ts Promo out/still.png",
+    "check:timeline": "node scripts/check-timeline.mjs",
+    "test:timeline": "node --test scripts/check-timeline.test.mjs",
+    "check:spec": "node scripts/check-spec.mjs",
+    "check:audio": "node scripts/check-audio.mjs",
+    "test:audio": "node --test scripts/check-audio.test.mjs",
+    "capture": "node scripts/capture.mjs",
+    "model-stub": "node scripts/model-stub.mjs",
+    "typecheck": "tsc --noEmit",
+    "check:mix": "node scripts/check-mix.mjs",
+    "test:mix": "node --test scripts/check-mix.test.mjs",
+    "check:film": "node scripts/check-film.mjs",
+    "test:film": "node --test scripts/check-film.test.mjs"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.484",
+    "react": "19.2.7",
+    "react-dom": "19.2.7",
+    "remotion": "4.0.484"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.17",
+    "puppeteer-core": "^24.23.0",
+    "typescript": "6.0.3"
+  }
+}
