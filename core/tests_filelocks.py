@@ -1,7 +1,8 @@
 """core.filelocks 的分支覆盖。
 
-Linux 上 fcntl 真实可用，验证 POSIX 分支；Windows 分支 mock 掉 msvcrt，
-验证 seek 与错误码判断的逻辑，真机行为由 CI 的 check-windows 作业把守。"""
+Linux 上 fcntl 真实可用，验证 POSIX 分支的加锁解锁；Windows 分支 mock 掉
+msvcrt，验证 seek、占用错误码返回 False 与其他 errno 抛出的逻辑。msvcrt
+与真实 Windows 锁行为的集成验证，留给 #1 桌面化后的 Windows 手工验证。"""
 
 import os
 import tempfile
@@ -40,6 +41,25 @@ class WindowsBranchTests(SimpleTestCase):
             msvcrt=msvcrt,
             create=True,
         )
+
+    def test_lock_ex_seeks_to_zero_and_locks(self):
+        with tempfile.TemporaryFile() as handle:
+            fd = handle.fileno()
+            handle.write(b'x' * 10)
+            handle.flush()
+            handle.seek(5)
+            with mock.patch.object(os, 'lseek') as lseek:
+                with self._patched(mock.Mock()):
+                    filelocks.lock_ex(fd)
+                lseek.assert_any_call(fd, 0, os.SEEK_SET)
+
+    def test_unlock_calls_locking_unlock_region(self):
+        with tempfile.TemporaryFile() as handle:
+            fd = handle.fileno()
+            msvcrt_mock = mock.Mock()
+            with self._patched(msvcrt_mock):
+                filelocks.unlock(fd)
+            msvcrt_mock.locking.assert_called_once()
 
     def test_lock_ex_nb_seeks_to_zero_and_locks(self):
         with tempfile.TemporaryFile() as handle:
