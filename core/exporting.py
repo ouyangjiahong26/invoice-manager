@@ -1,7 +1,6 @@
 """批次导出与删除快照共用的 Excel 汇总与附件 zip 构建。"""
 
 import contextlib
-import fcntl
 import hashlib
 import json
 import os
@@ -15,6 +14,8 @@ from itertools import groupby
 from pathlib import Path
 
 from django.conf import settings
+
+from . import filelocks
 from django.db.models import F
 from django.utils import timezone
 from openpyxl import Workbook
@@ -406,7 +407,7 @@ def build_zip_to_cache(key, groups):
 
 @contextlib.contextmanager
 def export_lock(batch):
-    """批次导出单飞：非阻塞 flock，占用中抛 ExportBusy。
+    """批次导出单飞：非阻塞独占锁，占用中抛 ExportBusy。
 
     锁随进程句柄关闭自动释放，进程崩溃不残留；锁文件不是缓存内容，
     不参与 prune。
@@ -415,11 +416,7 @@ def export_lock(batch):
     root.mkdir(parents=True, exist_ok=True)
     fd = os.open(root / f"batch{batch.pk}.lock", os.O_RDWR | os.O_CREAT)
     try:
-        try:
-            # 只有 EWOULDBLOCK 代表锁被占用；文件系统不支持 flock 或句柄
-            # 错误照常抛出，不能全部伪装成“正在生成”的 429
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
+        if not filelocks.lock_ex_nb(fd):
             raise ExportBusy("同一批次的导出包正在生成，请稍后再下载。") from None
         yield
     finally:
