@@ -8,3 +8,5 @@ reportlab==5.1.0
 pypdf==7.0.1
 dj-database-url==3.1.2
 coverage==7.17.3
+waitress==3.0.2
+whitenoise==6.12.0

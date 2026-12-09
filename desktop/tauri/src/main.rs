@@ -102,7 +102,7 @@ fn main() {
         .setup(move |app| {
             let (mut rx, child) = app
                 .shell()
-                .sidecar("sidecar")?
+                .sidecar("invoice-manager")?
                 .args(["--port", &port.to_string()])
                 .spawn()?;
             app.manage(SidecarHandle(Mutex::new(Some(child))));

@@ -127,3 +127,11 @@ jobs:
       - run: pip install -r requirements.lock
       - run: python manage.py check
       - run: python manage.py makemigrations --check --dry-run
+
+  # 本地服务产物构建（ADR-0053）：PR 与 main 上跑出构建结果，标签推送时跳过，
+  # 避免与 release 的构建重复。不进合并必需检查。
+  build-standalone:
+    if: github.ref_type != 'tag'
+    uses: ./.github/workflows/standalone.yml
+    permissions:
+      contents: read

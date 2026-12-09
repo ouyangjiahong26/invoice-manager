@@ -68,8 +68,9 @@ Django 6.1 项目，项目配置包 `config`，唯一 app `core`，全函数视�
 
 ## 目录结构
 
-- `config/`：settings/urls/wsgi/asgi，settings 全环境变量驱动
+- `config/`：settings/urls/wsgi/asgi，settings 全环境变量驱动；`local.py` 与 `settings_local.py` 承载本地服务的数据目录、端口与服务栈约定（ADR-0053）
 - `core/`：models（GroupSettings、Batch、BatchLog、BatchDeletion、Category、Item、Attachment、Feedback、LoginRelease、AuditLog）、views、forms、access（组、可见范围、编辑与结算权限）、settlement（批次生命周期与条目结算状态流转）、batch_deletion（批次删除七道闸口、快照与留痕）、exporting（导出与删除快照共用的 Excel/zip 构建）、splitting（拆分组查询与组合计）、assistant（AI 助手提示与模型代理）、llm（模型调用共用的超时、退避与熔断）、advice（条目校验的按需修正建议）、feedback（登录反馈弹窗的触发条件）、onboarding（入站宣传片门禁与视频流）、validation、vision、pairing、staging（配对会话暂存）、audit、attachments（附件构造/解析共享工具）、suggest（LLM 配对/建议共享工具）、admin、management/commands（import_batch、cleanup_deleted_batches、find_orphan_attachments、seed_demo_data、storage_report、cleanup_archived_attachments）、templates/core/
+- `local/`：本地服务入口与打包（`entry.py`、`local.spec`、`build.sh`、`build.ps1`），Tauri 桌面壳（`desktop/tauri/`）与独立可执行共用，见 [desktop-tauri.md](desktop-tauri.md) 与 [local-web.md](local-web.md)
 - `docs/agents/`：工程技能 harness 配置（issue tracker、分诊标签、领域文档约定）
 - `docs/adr/`：架构决策记录；`docs/user-guide.md` 为面向用户的报销指南；`GLOSSARY.md` 为领域术语表
 

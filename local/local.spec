@@ -1,9 +1,10 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""PyInstaller 打包配置：把 Django 应用与依赖冻结成单文件 sidecar。
+"""PyInstaller 打包配置：把 Django 应用与依赖冻结成单文件本地服务可执行。
 
-数据文件（core 的模板、静态资源与内嵌中文字体）与全部子模块显式收集；
-migrate、collectstatic、runserver 由 call_command 按名加载，静态分析
-发现不了，作为 hiddenimports 补上。测试模块不进包。
+数据文件（core 的模板、静态资源与内嵌中文字体）与仓库根的 CHANGELOG.md
+（更新公告与版本页读取）显式收集；全部子模块按包收集，migrate、
+collectstatic、runserver 由 call_command 按名加载，静态分析发现不了，作为
+hiddenimports 补上。测试模块不进包。
 """
 from pathlib import Path
 
@@ -15,6 +16,8 @@ repo_root = spec_dir.parent
 hiddenimports = (
     collect_submodules("core")
     + collect_submodules("config")
+    + collect_submodules("waitress")
+    + collect_submodules("whitenoise")
     + [
         "django.core.management.commands.migrate",
         "django.core.management.commands.collectstatic",
@@ -22,7 +25,10 @@ hiddenimports = (
     ]
 )
 
-datas = collect_data_files("core")
+datas = [
+    *collect_data_files("core"),
+    (str(repo_root / "CHANGELOG.md"), "."),
+]
 
 a = Analysis(
     [str(spec_dir / "entry.py")],
@@ -34,7 +40,8 @@ a = Analysis(
     runtime_hooks=[],
     excludes=[
         "core.tests",
-        "core.tests_desktop",
+        "core.tests_filelocks",
+        "core.tests_local",
         "core.tests_media_isolation",
         "core.tests_oidc",
         "core.tests_onboarding",
@@ -51,7 +58,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name="sidecar",
+    name="invoice-manager",
     debug=False,
     strip=False,
     upx=False,

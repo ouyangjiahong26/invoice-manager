@@ -1,8 +1,5 @@
-# 标签发布：校验 tag 与 settings.APP_VERSION、CHANGELOG 一致，绑定 release 环境
-# 人工批准后创建 GitHub Release（#5）。
-#
-# 应用本体是服务端 Django 项目，不产出桌面安装物；本流程保留多平台产物清单的
-# 形态位，#1、#2 落地时把构建出的安装物追加到 ARTIFACT_FILES 即可，不再改流程。
+# 标签发布：校验 tag 与 settings.APP_VERSION、CHANGELOG 一致，构建两平台产物，
+# 人工批准后创建 GitHub Release（#5）。产物构建复用 standalone.yml。
 name: Release
 
 on:
@@ -10,23 +7,21 @@ on:
     tags: ["v*"]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
-    name: release
+  validate:
+    name: validate
     runs-on: ubuntu-latest
-    environment: release
-    # 产物清单只写这一处，核对与上传共用（#5）。当前为空，#1、#2 落地后填入
-    # 逗号分隔的多平台安装物路径。
-    env:
-      ARTIFACT_FILES: ""
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: 校验版本与 CHANGELOG 一致
+        id: version
         env:
           TAG: ${{ github.ref_name }}
         run: |
@@ -42,12 +37,27 @@ jobs:
           if f"## [{tag}]" not in changelog:
               sys.exit(f"CHANGELOG.md 缺少 {tag} 的版本段")
           PY
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+  build:
+    uses: ./.github/workflows/standalone.yml
+    permissions:
+      contents: read
+
+  publish:
+    name: publish
+    needs: [validate, build]
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.validate.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
       - name: 提取版本段作为发布说明
-        env:
-          TAG: ${{ github.ref_name }}
         run: |
-          version="${TAG#v}"
-          awk -v ver="$version" '
+          awk -v ver="$VERSION" '
             index($0, "## [" ver "]") == 1 {flag=1; next}
             /^## \[/ && flag {exit}
             flag {print}
@@ -56,36 +66,31 @@ jobs:
             echo "提取到的发布说明为空" >&2
             exit 1
           fi
-      # 产物清单：当前为空，#1、#2 落地后把多平台安装物加进 ARTIFACT_FILES 并
-      # 在上一步构建。文件缺失即发布失败，清单即验收。
-      - name: 核对产物清单
+      - name: 下载构建产物
+        uses: actions/download-artifact@v4
+        with:
+          pattern: invoice-manager-*
+          merge-multiple: true
+          path: release-files
+      - name: 生成校验和
         run: |
-          if [ -z "$ARTIFACT_FILES" ]; then
-            echo "发布物为源码快照，无附加产物（#1、#2 落地后在此追加）"
-            exit 0
-          fi
-          missing=""
-          IFS=',' read -ra LIST <<< "$ARTIFACT_FILES"
-          for f in "${LIST[@]}"; do
-            [ -f "$f" ] || missing+=" $f"
-          done
-          [ -z "$missing" ] || { echo "缺少产物：$missing" >&2; exit 1; }
+          cd release-files
+          sha256sum "invoice-manager-$VERSION-linux-x64.tar.gz" "invoice-manager-$VERSION-windows-x64.exe" > SHA256SUMS
       - name: 创建 Release
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ github.ref_name }}
         run: |
+          cd release-files
           # 手工发布过同标签的 Release 时保留人工撰写的正文，只校验版本
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            echo "Release $GITHUB_REF_NAME 已存在，跳过创建"
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            echo "Release $TAG_NAME 已存在，跳过创建"
             exit 0
           fi
-          if [ -n "$ARTIFACT_FILES" ]; then
-            gh release create "$GITHUB_REF_NAME" $ARTIFACT_FILES \
-              --title "$GITHUB_REF_NAME" \
-              --notes-file /tmp/notes.md \
-              --verify-tag
-          else
-            gh release create "$GITHUB_REF_NAME" \
-              --title "$GITHUB_REF_NAME" \
-              --notes-file /tmp/notes.md \
-              --verify-tag
+          gh release create "$TAG_NAME" \
+            "invoice-manager-$VERSION-linux-x64.tar.gz" \
+            "invoice-manager-$VERSION-windows-x64.exe" \
+            SHA256SUMS \
+            --title "$TAG_NAME" \
+            --notes-file /tmp/notes.md \
+            --verify-tag
