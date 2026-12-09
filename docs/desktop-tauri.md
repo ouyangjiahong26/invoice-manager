@@ -191,9 +191,9 @@ Windows（win-ci 虚拟机，Windows Server 2025 x64，实测完成）：
 - 在运行实例上完成新建已通过条目（发票 PDF 与支付 PNG 附件）与批次
   导出：汇总表含新条目，票据包 16 个条目。
 - 点关闭按钮退出后壳与 sidecar 无残留进程。
-- 构建依赖 requirements.txt（锁文件只含 Linux 轮子），工具链为
-  Python 3.12、Rust stable-msvc 与 Node 22，出境走代理。
-  NSIS 由 tauri-bundler 首次构建时自行下载。
+- 构建依赖 requirements.lock 加 requirements-build.lock（两份锁都是各平台
+  可安装的超集），工具链为 Python 3.12、Rust stable-msvc 与 Node 22，出境走
+  代理。NSIS 由 tauri-bundler 首次构建时自行下载。
 
 ## Windows 实测步骤
 
@@ -203,9 +203,8 @@ Windows（win-ci 虚拟机，Windows Server 2025 x64，实测完成）：
    出境走代理时给 pip、cargo、npm 配置代理环境变量。
 2. 仓库 checkout 后创建虚拟环境并安装依赖：
    python -m venv .venv
-   .venv\\Scripts\\pip install -r requirements.txt pyinstaller==6.19.0
-   requirements.lock 按构建平台解析 wheel，本仓库的锁只含 Linux 轮子，
-   Windows 构建用 requirements.txt 的直接依赖精确版本。
+   .venv\\Scripts\\pip install -r requirements.lock -r requirements-build.lock
+   两份锁按 Windows 平台解析编译，是各平台可安装的超集。
 3. 激活虚拟环境后运行 local\\build.ps1 -Sidecar，确认
    desktop\\binaries\\invoice-manager-x86_64-pc-windows-msvc.exe 生成。
 4. desktop\\tauri 下运行 npx -y @tauri-apps/cli@^2 build --no-bundle，

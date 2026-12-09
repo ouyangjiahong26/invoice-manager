@@ -27,7 +27,7 @@ issue #1 要求 Windows 与 Linux 用户不装 Python 就能起本地 Web 服务
 
 ## 影响
 
-- `requirements.txt` 增加 waitress 与 whitenoise，`requirements-build.txt` 承载 PyInstaller（不进运行时锁文件）。
+- `requirements.txt` 增加 waitress 与 whitenoise，`requirements-build.txt` 承载 PyInstaller 并编译出带哈希的 `requirements-build.lock`（运行时锁带哈希触发 pip 的 --require-hashes 模式，构建工具同样锁定，不进运行时锁文件）。
 - CI 增加 build-standalone 作业（PR 与 main 可见构建结果，标签推送时跳过），release 拆为 validate、build、publish 三段，publish 绑定 release 环境。
 - 1.17.2 的 Release 附件首次包含两平台可执行文件。
 - 未签名的 Windows 可执行会被 SmartScreen 与部分杀毒软件拦截，文档给出提示，签名列为后续工作。

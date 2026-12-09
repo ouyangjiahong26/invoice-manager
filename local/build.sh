@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 构建 PyInstaller 单文件本地服务可执行，产物 local/dist/invoice-manager。
 # 带 --sidecar 时按 Tauri externalBin 的命名复制到 desktop/binaries/。
-# 依赖当前 Python 环境已安装 requirements.lock 与 requirements-build.txt。
+# 依赖当前 Python 环境已安装 requirements.lock 与 requirements-build.lock。
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
