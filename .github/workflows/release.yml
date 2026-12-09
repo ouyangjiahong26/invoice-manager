@@ -1,5 +1,8 @@
-# 标签发布：校验 tag 与 settings.APP_VERSION、CHANGELOG 一致，再用 CHANGELOG 的版本段
-# 创建 GitHub Release。应用本身不产出二进制，发布物是源码快照与附带的宣传片 Release。
+# 标签发布：校验 tag 与 settings.APP_VERSION、CHANGELOG 一致，绑定 release 环境
+# 人工批准后创建 GitHub Release（#5）。
+#
+# 应用本体是服务端 Django 项目，不产出桌面安装物；本流程保留多平台产物清单的
+# 形态位，#1、#2 落地时把构建出的安装物追加到 ARTIFACT_FILES 即可，不再改流程。
 name: Release
 
 on:
@@ -13,6 +16,7 @@ jobs:
   release:
     name: release
     runs-on: ubuntu-latest
+    environment: release
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -48,16 +52,39 @@ jobs:
             echo "提取到的发布说明为空" >&2
             exit 1
           fi
+      # 产物清单：当前为空，#1、#2 落地后把多平台安装物加进 ARTIFACT_FILES 并
+      # 在上一步构建。文件缺失即发布失败，清单即验收。
+      - name: 核对产物清单
+        env:
+          ARTIFACT_FILES: ""
+        run: |
+          if [ -z "$ARTIFACT_FILES" ]; then
+            echo "发布物为源码快照，无附加产物（#1、#2 落地后在此追加）"
+            exit 0
+          fi
+          missing=""
+          IFS=',' read -ra LIST <<< "$ARTIFACT_FILES"
+          for f in "${LIST[@]}"; do
+            [ -f "$f" ] || missing+=" $f"
+          done
+          [ -z "$missing" ] || { echo "缺少产物：$missing" >&2; exit 1; }
       - name: 创建 Release
         env:
           GH_TOKEN: ${{ github.token }}
+          ARTIFACT_FILES: ""
         run: |
           # 手工发布过同标签的 Release 时保留人工撰写的正文，只校验版本
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             echo "Release $GITHUB_REF_NAME 已存在，跳过创建"
             exit 0
           fi
-          gh release create "$GITHUB_REF_NAME" \
-            --title "$GITHUB_REF_NAME" \
-            --notes-file /tmp/notes.md \
-            --verify-tag
+          if [ -n "$ARTIFACT_FILES" ]; then
+            gh release create "$GITHUB_REF_NAME" $ARTIFACT_FILES \
+              --title "$GITHUB_REF_NAME" \
+              --notes-file /tmp/notes.md \
+              --verify-tag
+          else
+            gh release create "$GITHUB_REF_NAME" \
+              --title "$GITHUB_REF_NAME" \
+              --notes-file /tmp/notes.md \
+              --verify-tag
