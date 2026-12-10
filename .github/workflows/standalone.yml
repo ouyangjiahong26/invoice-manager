@@ -65,14 +65,15 @@ jobs:
           kill "$pid"
       - name: 整理产物
         run: |
-          appimage="$(find desktop/tauri/target/release/bundle/appimage -name "*.AppImage" | head -1)"
-          [ -n "$appimage" ] || { echo "找不到 AppImage 产物" >&2; exit 1; }
+          # 只要应用自身的镜像；容器内的打包工具 linuxdeploy 也是 AppImage，不能按通配抓第一个
+          appimage="$(find desktop/tauri/target/release/bundle/appimage -name "invoice-manager_*.AppImage" | head -1)"
+          [ -n "$appimage" ] || { echo "找不到应用的 AppImage 产物" >&2; ls desktop/tauri/target/release/bundle/appimage >&2; exit 1; }
           cp "$appimage" "invoice-manager-$VERSION-linux-x64.AppImage"
           # 发布产物完整性：type 2 AppImage 不依赖 FUSE 即可自解压。AppRun 证明结构
           # 完整，三元组命名的 sidecar 在包内才证明它能随产物分发
           "$PWD/invoice-manager-$VERSION-linux-x64.AppImage" --appimage-extract >/dev/null
           test -f squashfs-root/AppRun || { echo "AppImage 完整性检查失败：缺 AppRun" >&2; rm -rf squashfs-root; exit 1; }
-          test -n "$(find squashfs-root -type f -name "invoice-manager-*" | head -1)" || { echo "AppImage 完整性检查失败：包内没有 sidecar" >&2; rm -rf squashfs-root; exit 1; }
+          test -n "$(find squashfs-root -type f -name "invoice-manager-*" | head -1)" || { echo "AppImage 完整性检查失败：包内没有 sidecar" >&2; ls -la squashfs-root/usr/bin >&2; rm -rf squashfs-root; exit 1; }
           rm -rf squashfs-root
       - uses: actions/upload-artifact@v4
         with:
