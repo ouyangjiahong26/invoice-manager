@@ -73,8 +73,8 @@ jobs:
           # 完整，三元组命名的 sidecar 在包内才证明它能随产物分发
           "$PWD/invoice-manager-$VERSION-linux-x64.AppImage" --appimage-extract >/dev/null
           test -f squashfs-root/AppRun || { echo "AppImage 完整性检查失败：缺 AppRun" >&2; rm -rf squashfs-root; exit 1; }
-          # Tauri 把 externalBin 放进包内时剥掉三元组后缀，文件名就是 invoice-manager。
-          # 用全名精确匹配：.desktop 与图标按 productName 带后缀命名，通配会误命中
+          # 壳按 sidecar("invoice-manager") 在自身目录下解析，tauri-plugin-shell 只拼
+          # 平台后缀不拼三元组，包内文件名因此就是 invoice-manager
           test -n "$(find squashfs-root -type f -name "invoice-manager")" || { echo "AppImage 完整性检查失败：包内没有 sidecar" >&2; ls -la squashfs-root/usr/bin >&2; rm -rf squashfs-root; exit 1; }
           rm -rf squashfs-root
       - uses: actions/upload-artifact@v4
@@ -142,10 +142,12 @@ jobs:
           $setup = Get-ChildItem "desktop/tauri/target/release/bundle/nsis" -Filter "*-setup.exe" | Select-Object -First 1
           if (-not $setup) { Write-Host "找不到 NSIS 安装包"; exit 1 }
           Copy-Item $setup.FullName "invoice-manager-$env:VERSION-windows-x64-setup.exe"
-          # 免安装 zip：壳 exe 与 sidecar 同目录，sidecar 按三元组命名供壳解析
+          # 免安装 zip：壳 exe 与 sidecar 同目录。壳按 sidecar("invoice-manager") 在自身
+          # 目录解析，tauri-plugin-shell 只补 .exe 不拼三元组，两者不能同名，因此壳用
+          # invoice-manager-desktop.exe，sidecar 用解析名 invoice-manager.exe
           New-Item -ItemType Directory -Force -Path desktop-zip | Out-Null
-          Copy-Item desktop/tauri/target/release/invoice-manager-desktop.exe desktop-zip/invoice-manager.exe
-          Copy-Item desktop/binaries/invoice-manager-x86_64-pc-windows-msvc.exe desktop-zip/
+          Copy-Item desktop/tauri/target/release/invoice-manager-desktop.exe desktop-zip/
+          Copy-Item desktop/binaries/invoice-manager-x86_64-pc-windows-msvc.exe desktop-zip/invoice-manager.exe
           Copy-Item LICENSE, NOTICE desktop-zip/
           Copy-Item local/usage-notes.txt desktop-zip/使用说明.txt
           Compress-Archive -Path desktop-zip/* -DestinationPath "invoice-manager-$env:VERSION-windows-x64-desktop.zip" -Force
