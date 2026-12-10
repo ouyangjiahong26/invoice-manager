@@ -1,5 +1,5 @@
 # 标签发布：校验 tag 与 settings.APP_VERSION、CHANGELOG、tauri.conf.json 一致，
-# 构建两平台桌面端产物（ADR-0054），人工批准后创建 GitHub Release（#5）。
+# 构建两平台桌面端产物（ADR-0055），人工批准后创建 GitHub Release（#5）。
 # 产物构建复用 standalone.yml。
 name: Release
 

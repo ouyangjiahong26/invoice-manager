@@ -2,7 +2,7 @@
 
 日期：2026-12-09　状态：已接受　关联：issue #1、ADR-0052 无直接关系、issue #2 的桌面端原型
 
-修订（2026-12-10）：分发形态一项由 ADR-0054 取代，Release 附件改为桌面端应用形态（Windows NSIS 安装包与免安装 zip、Linux AppImage），控制台形态单文件与 tar.gz 停发。本 ADR 其余决策（waitress 加 whitenoise、数据目录与初始化约定、bookworm 构建、单实例锁、启动失败处理）仍然有效。
+修订（2026-12-10）：分发形态一项由 ADR-0055 取代，Release 附件改为桌面端应用形态（Windows NSIS 安装包与免安装 zip、Linux AppImage），控制台形态单文件与 tar.gz 停发。本 ADR 其余决策（waitress 加 whitenoise、数据目录与初始化约定、bookworm 构建、单实例锁、启动失败处理）仍然有效。
 
 ## 背景
 

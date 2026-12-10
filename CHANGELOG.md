@@ -7,7 +7,7 @@
 ## [Unreleased]
 
 ### FEAT
-- **Release 附件改为桌面端应用形态**：Windows 出 NSIS 安装包（自动处理 WebView2 引导，装完从开始菜单启动）与免安装 zip（壳、sidecar、许可与使用说明），Linux 出 AppImage，双击打开原生窗口，不再出现控制台窗口与自动打开的浏览器。控制台形态单文件可执行与 tar.gz 停发，构建脚本保留供开发与 CI 冒烟。版本一致性校验扩展到 tauri.conf.json。决策见 ADR-0054。(#13)
+- **Release 附件改为桌面端应用形态**：Windows 出 NSIS 安装包（自动处理 WebView2 引导，装完从开始菜单启动）与免安装 zip（壳、sidecar、许可与使用说明），Linux 出 AppImage，双击打开原生窗口，不再出现控制台窗口与自动打开的浏览器。控制台形态单文件可执行与 tar.gz 停发，构建脚本保留供开发与 CI 冒烟。版本一致性校验扩展到 tauri.conf.json。决策见 ADR-0055。(#13)
 
 ## [1.17.2] - 2026-12-09
 

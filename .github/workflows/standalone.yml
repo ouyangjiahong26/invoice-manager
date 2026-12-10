@@ -1,4 +1,4 @@
-# 桌面端产物构建（ADR-0054）：Linux x64 壳与 sidecar 同放 python:3.12-slim-bookworm
+# 桌面端产物构建（ADR-0055）：Linux x64 壳与 sidecar 同放 python:3.12-slim-bookworm
 # 容器构建，glibc 下限 2.36，产出 AppImage；Windows x64 在 windows-latest 上构建，
 # 产出 NSIS 安装包与免安装 zip。两平台各做一次 sidecar 启动冒烟：临时数据目录加
 # 固定端口起服务，/healthz/ 返回 200，首启凭据与初始化标记落盘。壳的窗口、托盘与
