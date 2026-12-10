@@ -73,8 +73,9 @@ jobs:
           # 完整，三元组命名的 sidecar 在包内才证明它能随产物分发
           "$PWD/invoice-manager-$VERSION-linux-x64.AppImage" --appimage-extract >/dev/null
           test -f squashfs-root/AppRun || { echo "AppImage 完整性检查失败：缺 AppRun" >&2; rm -rf squashfs-root; exit 1; }
-          # 匹配必须带目标三元组：.desktop 与图标也按 productName 命名，通配会误命中
-          test -n "$(find squashfs-root -type f -name "invoice-manager-*unknown-linux-gnu*" | head -1)" || { echo "AppImage 完整性检查失败：包内没有 sidecar" >&2; ls -la squashfs-root/usr/bin >&2; rm -rf squashfs-root; exit 1; }
+          # Tauri 把 externalBin 放进包内时剥掉三元组后缀，文件名就是 invoice-manager。
+          # 用全名精确匹配：.desktop 与图标按 productName 带后缀命名，通配会误命中
+          test -n "$(find squashfs-root -type f -name "invoice-manager")" || { echo "AppImage 完整性检查失败：包内没有 sidecar" >&2; ls -la squashfs-root/usr/bin >&2; rm -rf squashfs-root; exit 1; }
           rm -rf squashfs-root
       - uses: actions/upload-artifact@v4
         with:
