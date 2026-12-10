@@ -16,7 +16,7 @@
 到 [Releases](https://github.com/ouyangjiahong26/invoice-manager/releases/latest) 下载对应平台的文件：
 
 - Windows 安装包（推荐）：`invoice-manager-<版本>-windows-x64-setup.exe`，装完从开始菜单启动
-- Windows 免安装 zip：`invoice-manager-<版本>-windows-x64-desktop.zip`，解压后双击 `invoice-manager.exe`
+- Windows 免安装 zip：`invoice-manager-<版本>-windows-x64-desktop.zip`，解压后双击 `invoice-manager-desktop.exe`
 - Linux x64：`invoice-manager-<版本>-linux-x64.AppImage`
 - 校验和：`SHA256SUMS`
 
@@ -37,7 +37,7 @@ certutil -hashfile invoice-manager-1.17.2-windows-x64-setup.exe SHA256   # Windo
 4. 关闭窗口即退出应用；托盘图标菜单里有“显示主窗口”与“退出”。
 5. 管理员账号在数据目录的 `first-run-credentials.txt` 里，用户名 `admin`，登录后请自行修改密码。
 
-免安装 zip 的用户解压后双击 `invoice-manager.exe`，启动与登录步骤相同，zip 内附使用说明。WebView2 Runtime 在较新系统内置，缺失时用安装包版本，它会自动下载引导。
+免安装 zip 的用户解压后双击 `invoice-manager-desktop.exe`，启动与登录步骤相同，zip 内附使用说明。WebView2 Runtime 在较新系统内置，缺失时用安装包版本，它会自动下载引导。
 
 ## Linux 步骤
 
@@ -75,12 +75,12 @@ certutil -hashfile invoice-manager-1.17.2-windows-x64-setup.exe SHA256   # Windo
 
 数据目录缺省在平台用户数据目录，设环境变量 `INVOICE_DATA_DIR` 可指到其他位置（多份布局并存或把数据放移动盘时用），对之后启动的应用生效。
 
-忘记管理员密码时：先退出应用，免安装 zip 用户在解压目录用命令行运行 `invoice-manager-x86_64-pc-windows-msvc.exe --reset-admin-password`；安装包用户在安装目录（开始菜单快捷方式指向的位置）找到同名 sidecar 可执行，带同样参数运行。新口令写回数据目录的凭据文件。sidecar 也支持 `--port N`、`--data-dir PATH`、`--no-browser` 与 `--version`，直接命令行运行它等于启动本地服务本体。
+忘记管理员密码时：先退出应用，免安装 zip 用户在解压目录用命令行运行 `invoice-manager.exe --reset-admin-password`；安装包用户在安装目录（开始菜单快捷方式指向的位置）找到同名 sidecar 可执行，带同样参数运行。新口令写回数据目录的凭据文件。sidecar 也支持 `--port N`、`--data-dir PATH`、`--no-browser` 与 `--version`，直接命令行运行它等于启动本地服务本体。
 
 ## 常见问题
 
 - **窗口一直不出现，约 2 分钟后应用自动退出**：壳等 sidecar 健康检查通过才显示窗口，上限 120 秒，超时会结束进程退出。常见原因：同一数据目录已有服务在运行（同一目录只允许一个实例，确认没有在运行后删除数据目录里的 `server.lock` 再启动）；杀毒软件拦截或删除了 sidecar（把解压目录或安装目录加入白名单，或对照 `SHA256SUMS` 核对后重新获取）。
-- **想看启动失败的具体原因**：在终端运行一次服务可执行（免安装 zip 里的 `invoice-manager-x86_64-pc-windows-msvc.exe`，安装包用户在安装目录里找同名文件），失败原因、数据目录与日志路径会直接打印在终端里，服务已在运行时还会给出地址。
+- **想看启动失败的具体原因**：在终端运行一次服务可执行（免安装 zip 里的 `invoice-manager.exe`，安装包用户在安装目录里找同名文件），失败原因、数据目录与日志路径会直接打印在终端里，服务已在运行时还会给出地址。
 - **被 SmartScreen 或杀毒软件拦截**：程序未做代码签名。SmartScreen 点“更多信息”再“仍要运行”；文件被杀毒软件删除时，对照 `SHA256SUMS` 核对校验和后重新获取。
 - **报错日志**：运行期错误记录在数据目录 `logs/local-server.log`，提交问题时附上它的末尾几十行。启动失败的原因不写进日志，按上面两条排查。
 

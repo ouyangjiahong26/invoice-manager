@@ -28,7 +28,7 @@
 
 忘记管理员密码
   退出应用后，在本目录用命令行运行：
-  invoice-manager-x86_64-pc-windows-msvc.exe --reset-admin-password
+  invoice-manager.exe --reset-admin-password
   新口令写回数据目录的凭据文件。
 
 完整说明见仓库 docs/local-web.md。
