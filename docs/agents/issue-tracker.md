@@ -101,11 +101,11 @@ gh api -X PUT "repos/ouyangjiahong26/invoice-manager/rulesets/$id" \
 gh api repos/ouyangjiahong26/invoice-manager/rulesets --jq '.[] | [.name,.enforcement] | @tsv'
 ```
 
-规则集不存在时才用 `POST` 新建：
+首次合入 `no-force-push.json` 时线上还没有这条规则集，用 `POST` 新建：
 
 ```sh
 gh api -X POST repos/ouyangjiahong26/invoice-manager/rulesets \
-  --input .github/rulesets/main.json
+  --input .github/rulesets/no-force-push.json
 ```
 
 ## PR 作为分诊渠道
