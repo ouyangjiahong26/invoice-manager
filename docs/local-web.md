@@ -44,7 +44,7 @@ certutil -hashfile invoice-manager-1.17.2-windows-x64-setup.exe SHA256   # Windo
 1. 下载 `invoice-manager-<版本>-linux-x64.AppImage`，加执行权限后运行：
    `chmod +x invoice-manager-<版本>-linux-x64.AppImage && ./invoice-manager-<版本>-linux-x64.AppImage`
    桌面环境里也可以直接双击。
-2. Linux 产物要求 glibc 2.36 及以上（Debian 12、Ubuntu 24.04 及以上的主流发行版都满足；Ubuntu 22.04 的 glibc 是 2.35，跑不起来）。更老的发行版请按仓库源码自行运行。
+2. Linux 产物要求 glibc 2.36 及以上（Debian 12、Ubuntu 24.04 及以上的主流发行版都满足；Ubuntu 22.04 的 glibc 是 2.35，跑不起来）。个别发行版缺 WebKitGTK 或 GTK3 运行库、启动报缺库时，安装对应软件包（Debian 系是 `libwebkit2gtk-4.1-0` 与 `libgtk-3-0`）。更老的发行版请按仓库源码自行运行。
 3. 首次启动等待十几秒后应用窗口打开登录页。关闭窗口即退出应用，托盘提供显示与退出。
 4. 管理员账号在数据目录的 `first-run-credentials.txt` 里。
 
@@ -79,10 +79,10 @@ certutil -hashfile invoice-manager-1.17.2-windows-x64-setup.exe SHA256   # Windo
 
 ## 常见问题
 
-- **双击后窗口没出现或很快消失**：应用启动失败会直接退出，原因看数据目录 `logs/local-server.log` 的末尾几十行。常见原因是同一数据目录已有服务在运行，或杀毒软件拦截了 sidecar。
-- **提示“服务已在运行”**：同一数据目录同时只允许一个服务。确认没有在运行时删除数据目录里的 `server.lock` 再启动。
+- **双击后窗口没出现或很快消失**：桌面端没有控制台，启动失败会直接退出。常见原因：同一数据目录已有服务在运行（同一目录只允许一个实例，确认没有在运行后删除数据目录里的 `server.lock` 再启动）；杀毒软件拦截或删除了 sidecar（把解压目录或安装目录加入白名单，或对照 `SHA256SUMS` 核对后重新获取）。
+- **想看启动失败的具体原因**：在终端运行一次服务可执行（免安装 zip 里的 `invoice-manager-x86_64-pc-windows-msvc.exe`，安装包用户在安装目录里找同名文件），失败原因、数据目录与日志路径会直接打印在终端里，服务已在运行时还会给出地址。
 - **被 SmartScreen 或杀毒软件拦截**：程序未做代码签名。SmartScreen 点“更多信息”再“仍要运行”；文件被杀毒软件删除时，对照 `SHA256SUMS` 核对校验和后重新获取。
-- **报错日志**：数据目录 `logs/local-server.log`，提交问题时附上它的末尾几十行。
+- **报错日志**：运行期错误记录在数据目录 `logs/local-server.log`，提交问题时附上它的末尾几十行。启动失败的原因不写进日志，按上面两条排查。
 
 ## 为什么不做 Docker
 

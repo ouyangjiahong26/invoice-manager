@@ -68,6 +68,10 @@ jobs:
           appimage="$(find desktop/tauri/target/release/bundle/appimage -name "*.AppImage" | head -1)"
           [ -n "$appimage" ] || { echo "找不到 AppImage 产物" >&2; exit 1; }
           cp "$appimage" "invoice-manager-$VERSION-linux-x64.AppImage"
+          # 发布产物完整性：type 2 AppImage 不依赖 FUSE 即可自解压，解出的目录里有 AppRun
+          "$PWD/invoice-manager-$VERSION-linux-x64.AppImage" --appimage-extract >/dev/null
+          test -f squashfs-root/AppRun || { echo "AppImage 完整性检查失败" >&2; rm -rf squashfs-root; exit 1; }
+          rm -rf squashfs-root
       - uses: actions/upload-artifact@v4
         with:
           name: invoice-manager-linux-x64

@@ -48,4 +48,4 @@
 - 测试不得发起真实外呼，识别、配对与助手入口一律打桩，做法见 `docs/testing.md`。
 - 依赖升级改 `requirements.txt` 后重新编译 `requirements.lock`，两者一起提交，做法见 `docs/development.md`。
 - 提交标题用 `类型(范围): 描述 (#iid)` 格式。AI 提交的 issue 与 PR 标题加 `[AI Generated][<类型>]` 前缀，其余约定见 `docs/agents/issue-tracker.md`。
-- 发布提交同时更新 `settings.APP_VERSION` 与 `CHANGELOG.md` 的最新版本段，`AppVersionTests` 校验一致。
+- 发布提交同时更新 `settings.APP_VERSION`、`CHANGELOG.md` 的最新版本段与 `desktop/tauri/tauri.conf.json` 的 `version`，`AppVersionTests` 校验一致。
