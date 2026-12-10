@@ -600,7 +600,7 @@
     renderBatchChoices();
     renderNoBatchWarning();
     if (createBox) createBox.hidden = !data.can_create;
-    setPayerCapability(!!data.can_assign_payer, data.payer_options || []);
+    setPayerOptions(data.payer_options || []);
     if (paired) {
       // renderGroups 会按成员合计重算实付款与发票金额，先记下手改值再回写
       var savedAmounts = groups.map(function (group) {
@@ -674,12 +674,10 @@
   }
   var categories = JSON.parse(document.getElementById("categories-data").textContent);
   var DEFAULT_PAYER_NAME = "{{ default_payer_name|escapejs }}";
-  // 付款人代传开关随组切换变化（发票管理员只在本组可代传），由组信息驱动
-  var canAssignPayer = false;
+  // 付款人输入与选项由组信息驱动，随组切换更新
   var payerOptions = [];
   var PAYER_BY_LABEL = {};
-  function setPayerCapability(canAssign, options) {
-    canAssignPayer = !!canAssign;
+  function setPayerOptions(options) {
     payerOptions = options || [];
     PAYER_BY_LABEL = {};
     var datalist = document.getElementById("payer-options");
@@ -693,7 +691,7 @@
       datalist.appendChild(option);
     });
   }
-  if (groupInfo) setPayerCapability(groupInfo.can_assign_payer, groupInfo.payer_options);
+  if (groupInfo) setPayerOptions(groupInfo.payer_options);
   function payerFromInput(raw) {
     var payer = PAYER_BY_LABEL[raw];
     if (payer) return {payer: payer, name: payer.name};
@@ -2254,7 +2252,7 @@
     group.actual = sums.net.toFixed(2);
     group.invoice = sums.invoice.toFixed(2);
     fields.appendChild(fieldInput("明细", "text", group.title, function (v) { group.title = v; }));
-    if (canAssignPayer) fields.appendChild(payerInput(group));
+    fields.appendChild(payerInput(group));
     var catLabel = document.createElement("label");
     catLabel.textContent = "类别";
     var catSelect = document.createElement("select");
@@ -3992,7 +3990,7 @@
             category: group.categoryId || "",
             actual_amount: group.actual || "",
             invoice_amount: group.invoice || "",
-            payer_name: canAssignPayer ? (group.payerName || "") : "",
+            payer_name: group.payerName || "",
             files: groupMembers(group).map(function (card) {
               return {
                 kind: kindOf(card),
@@ -4599,10 +4597,8 @@
         category: parseInt(group.categoryId, 10),
         actual_amount: parseFloat((group.actual || "").trim()),
         invoice_amount: (group.invoice || "").trim() === "" ? null : parseFloat(group.invoice),
-        // 无代传权的组不发送付款人字段，服务端按上传者本人记账。
-        // 从可代传组切过来时旧值保留在页面状态里，切回去仍可用
-        payer_name: canAssignPayer ? (group.payerName || "").trim() : "",
-        payer_user: canAssignPayer ? (group.payerUserId || null) : null,
+        payer_name: (group.payerName || "").trim(),
+        payer_user: group.payerUserId || null,
         files: groupMembers(group).map(function (card) {
           return {
             file_id: card._fileId,
