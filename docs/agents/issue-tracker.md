@@ -89,7 +89,9 @@ bash docs/agents/pr-status.sh <编号> all      # 先评审后检查，默认
 
 `main` 的规则集定义在 `.github/rulesets/main.json`，包括禁止删除与强制推送、要求线性历史、要求拉取请求、要求一个批准、要求会话解决、只允许 squash 合并、要求三个必需状态检查：`lint`、`check`、`test`。
 
-规则集文件的改动合入默认分支后再同步线上规则集。同步前先读线上规则集与文件比对，差异确认后写入，最后读回确认：
+规则集 `no-force-push.json` 面向全部分支，禁止非快进更新（强推），评审分支同样不可强推，修订以追加提交的方式推送。分支删除不在其管辖内，由各分支自己的规则与仓库设置决定。
+
+规则集文件的改动合入默认分支后再同步线上规则集。`main.json` 更新既有规则集，`no-force-push.json` 首次合入时以 `POST` 新建。同步前先读线上规则集与文件比对，差异确认后写入，最后读回确认：
 
 ```sh
 gh api repos/ouyangjiahong26/invoice-manager/rules/branches/main
@@ -99,11 +101,11 @@ gh api -X PUT "repos/ouyangjiahong26/invoice-manager/rulesets/$id" \
 gh api repos/ouyangjiahong26/invoice-manager/rulesets --jq '.[] | [.name,.enforcement] | @tsv'
 ```
 
-规则集不存在时才用 `POST` 新建：
+首次合入 `no-force-push.json` 时线上还没有这条规则集，用 `POST` 新建：
 
 ```sh
 gh api -X POST repos/ouyangjiahong26/invoice-manager/rulesets \
-  --input .github/rulesets/main.json
+  --input .github/rulesets/no-force-push.json
 ```
 
 ## PR 作为分诊渠道
