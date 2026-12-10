@@ -64,7 +64,7 @@ Django 6.1 项目，项目配置包 `config`，唯一 app `core`，全函数视�
 ## 反馈与公告
 
 - 登录反馈弹窗由 `FEEDBACK_ENABLED` 控制，默认关闭。只有成功新建条目后的看板渲染弹一次，账号至少上传过一条条目才参与，只当付款人不算。评分 1 到 5 必选，1 到 3 分至少选一项不顺手的地方，4 到 5 分必须写改进建议。提交后永久不再弹，“稍后再说”满 7 天后下一次新建条目再弹一次，第二次关闭后不再弹。反馈只在后台只读查看，决策见 ADR-0036。
-- 顶栏版本号取自 `settings.APP_VERSION`，发布提交同时更新该值与 `CHANGELOG.md` 的最新版本段，`AppVersionTests` 校验一致。登录时 `LoginRelease` 记下当时的版本，看板公告列出该账号上次登录之后发布的每一个版本段，没有新版本时不显示，会话里没有基线时只显示当前版本。顶栏版本号进入 `/changelog/` 全部版本页面，页面按版本列出 `CHANGELOG.md` 的章节与条目标题。同一浏览器同一账号同一版本关闭后不再显示，关闭状态存 localStorage，见 ADR-0049 与 ADR-0052。
+- 顶栏版本号取自 `settings.APP_VERSION`，发布提交同时更新该值、`CHANGELOG.md` 的最新版本段与桌面壳 `desktop/tauri/tauri.conf.json` 的 `version`，`AppVersionTests` 校验一致。登录时 `LoginRelease` 记下当时的版本，看板公告列出该账号上次登录之后发布的每一个版本段，没有新版本时不显示，会话里没有基线时只显示当前版本。顶栏版本号进入 `/changelog/` 全部版本页面，页面按版本列出 `CHANGELOG.md` 的章节与条目标题。同一浏览器同一账号同一版本关闭后不再显示，关闭状态存 localStorage，见 ADR-0049 与 ADR-0052。
 
 ## 目录结构
 
