@@ -889,6 +889,7 @@ def item_create(request):  # noqa: C901
             request.FILES,
             staff=request.user.is_staff,
             groups=groups if show_group else None,
+            submitter=request.user,
         )
         attachments, errors = _collect_new_attachments(request)
         adjustments, adjustment_errors = _collect_adjustments(request)
@@ -920,9 +921,6 @@ def item_create(request):  # noqa: C901
                         if locked.is_submitted:
                             raise ValueError("该批次已上报，请选择其他批次")
                         item = form.save(commit=False)
-                        if not request.user.is_staff:
-                            item.owner = request.user
-                            item.payer_name = _user_label(request.user)[:100]
                         item.uploaded_by = request.user
                         item.batch = locked
                         item.position = Item.next_position()
@@ -952,10 +950,13 @@ def item_create(request):  # noqa: C901
         if _is_fetch(request):
             return JsonResponse({"error": _first_error(form, errors)}, status=400)
     else:
+        # 付款人默认提交者本人，表单内可见可改，管理员不会被静默记账
+        initial = {"group": group, "payer_name": _user_label(request.user)}
         form = ItemPanelForm(
             staff=request.user.is_staff,
             groups=groups if show_group else None,
-            initial={"group": group},
+            submitter=request.user,
+            initial=initial,
         )
     return render(
         request,
@@ -1044,6 +1045,7 @@ def item_update(request, pk):  # noqa: C901
                 staff=request.user.is_staff,
                 frozen=item.batch.is_submitted,
                 review_separate=request.user.is_staff and _is_fetch(request),
+                submitter=request.user,
             )
             attachments, errors = _collect_new_attachments(request)
             adjustments, adjustment_errors = _collect_adjustments(request, item)
@@ -1123,6 +1125,7 @@ def item_update(request, pk):  # noqa: C901
             instance=item,
             staff=request.user.is_staff,
             frozen=item.batch.is_submitted,
+            submitter=request.user,
         )
     logs = list(item.audit_logs.all())
     return render(
@@ -1176,6 +1179,7 @@ def item_panel(request, pk):
             staff=request.user.is_staff,
             frozen=item.batch.is_submitted,
             review_separate=can_review,
+            submitter=request.user,
         )
     return render(request, "core/item_panel.html", context)
 
@@ -2245,13 +2249,12 @@ def _no_batch_message(user, group):
 
 
 def _group_batch_info(user, group, batches=None, selected_batch=None):
-    """组的批量页信息：批次候选、切换后的预选批次、建批与代传开关、缺批次提示。
+    """组的批量页信息：批次候选、切换后的预选批次、建批开关、缺批次提示。
 
     batches 传入页面已查好的候选列表，避免同一次请求查两遍。
     """
     batches = list(_selectable_batches(user, group)) if batches is None else batches
     show_creator = group_is_self_service(group)
-    can_assign = can_assign_payer(user, group)
     return {
         "group": {"id": group.pk, "name": group.name},
         "batches": [
@@ -2261,8 +2264,8 @@ def _group_batch_info(user, group, batches=None, selected_batch=None):
         "selected_batch": selected_batch.pk if selected_batch is not None else None,
         "show_creator": show_creator,
         "can_create": can_create_batch(user, group),
-        "can_assign_payer": can_assign,
-        "payer_options": _payer_options() if can_assign else [],
+        # 提交时付款人指定对全员开放，组信息始终携带付款人选项
+        "payer_options": _payer_options(),
         "empty_message": "" if batches else _no_batch_message(user, group),
     }
 
@@ -2330,7 +2333,7 @@ def batch_create(request):
             "target_batch": target_batch,
             # 建批入口的渲染条件：只要任一可访问组里可建批就渲染，切组后按组隐藏
             "can_create_anywhere": any(can_create_batch(request.user, group) for group in groups),
-            "default_payer_name": _user_label(request.user) if request.user.is_staff else "",
+            "default_payer_name": _user_label(request.user),
             "show_group_selector": len(groups) > 1,
             "group_info": (
                 _group_batch_info(request.user, selected, batch_choices, target_batch)
@@ -2895,8 +2898,6 @@ def batch_group_check(request):
     raw_groups = payload.get("groups")
     if not isinstance(raw_groups, list):
         return JsonResponse({"error": "缺少 groups 列表"}, status=400)
-    target_group = Group.objects.filter(pk=_pk_value(payload.get("group"))).first()
-    payer_required = bool(target_group and can_assign_payer(request.user, target_group))
 
     def group_review(issues, kinds_, drafts_, invoice_amount=None, actual_amount=None):
         state, sides = batch_group_state(kinds_, drafts_, invoice_amount, actual_amount)
@@ -2928,7 +2929,7 @@ def batch_group_check(request):
                     _pk_value(group.get("category")),
                     actual_amount,
                     group.get("payer_name"),
-                    payer_required,
+                    payer_required=True,
                     drafts=drafts,
                 ),
                 kinds,
@@ -3019,33 +3020,23 @@ def batch_submit(request):  # noqa: C901
     except PermissionDenied:
         return JsonResponse({"error": "无权提交到该批次"}, status=403)
 
-    assign_payer = can_assign_payer(request.user, target_group)
     prepared = []
     for number, group in enumerate(raw_groups, start=1):
         if not isinstance(group, dict):
             return JsonResponse({"error": f"第 {number} 组信息无效"}, status=400)
-        if not assign_payer and (
-            group.get("payer_name") or group.get("payer_user") not in (None, "")
-        ):
-            return JsonResponse({"error": f"第 {number} 组无权指定付款人"}, status=403)
         title = str(group.get("title") or "").strip()[:200]
-        payer_name = _user_label(request.user)
-        payer_user = request.user
-        if assign_payer:
-            payer_name = str(group.get("payer_name") or "").strip()[:100]
-            payer_user = None
-            payer_user_id = _pk_value(group.get("payer_user"))
-            if payer_user_id:
-                payer_user = User.objects.filter(pk=payer_user_id, is_active=True).first()
-                if payer_user is None:
-                    return JsonResponse({"error": f"第 {number} 组付款人账号无效"}, status=400)
-            if payer_user is not None:
-                payer_name = _user_label(payer_user)[:100]
-            elif not request.user.is_staff and payer_name == _user_label(request.user):
-                return JsonResponse(
-                    {"error": f"第 {number} 组付款人是你本人，请关联自己的账号后再提交"},
-                    status=400,
-                )
+        # 提交时付款人指定对全员开放：选账号随账号带出姓名，留空或本人姓名按提交者记账
+        payer_name = str(group.get("payer_name") or "").strip()[:100]
+        payer_user = None
+        payer_user_id = _pk_value(group.get("payer_user"))
+        if payer_user_id:
+            payer_user = User.objects.filter(pk=payer_user_id, is_active=True).first()
+            if payer_user is None:
+                return JsonResponse({"error": f"第 {number} 组付款人账号无效"}, status=400)
+        if payer_user is not None:
+            payer_name = _user_label(payer_user)[:100]
+        elif payer_name == _user_label(request.user):
+            payer_user = request.user
         category_id = _pk_value(group.get("category"))
         entries = group.get("files")
         if not isinstance(entries, list):
@@ -3061,7 +3052,7 @@ def batch_submit(request):  # noqa: C901
             category_id,
             actual_amount,
             payer_name,
-            assign_payer,
+            payer_required=True,
         )
         if issues:
             return JsonResponse({"error": f"第 {number} 组" + "、".join(issues)}, status=400)

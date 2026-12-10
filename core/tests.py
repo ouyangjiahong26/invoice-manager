@@ -756,6 +756,7 @@ class AmountBackfillTests(SubmissionTestCase):
     def _panel_edit(self, item, **overrides):
         data = {
             "title": item.title,
+            "payer_name": item.payer_name,
             "category": item.category_id,
             "actual_amount": str(item.actual_amount),
             "invoice_amount": "" if item.invoice_amount is None else str(item.invoice_amount),
@@ -2513,6 +2514,7 @@ class AuditLogTests(SubmissionTestCase):
         before = AuditLog.objects.count()
         data = _item_data(
             category=self.category.pk,
+            payer_name="张三",
             actual_amount="200.00",
             invoices=[_png_upload("invoice2.png")],
             payments=[_png_upload("payment2.png")],
@@ -3062,7 +3064,8 @@ class ItemDetailTests(SubmissionTestCase):
         response = self.client.get(panel_url)
         self.assertContains(response, 'id="panel-form"')
         self.assertNotContains(response, 'name="status"')
-        self.assertNotContains(response, 'name="owner"')
+        self.assertContains(response, 'name="payer_name"')
+        self.assertContains(response, 'name="owner"')
         self.assertNotContains(response, 'name="review_comment"')
         self.client.force_login(self.staff)
         response = self.client.get(panel_url)
@@ -5137,6 +5140,9 @@ class BatchDetectTests(SubmissionTestCase):
 
 class BatchSubmitTests(SubmissionTestCase):
     def _post_batch(self, session_id, groups):
+        for group in groups:
+            if isinstance(group, dict):
+                group.setdefault("payer_name", "张三")
         return self.client.post(
             "/items/batch/submit/",
             json.dumps({"session_id": session_id, "batch": self.batch.pk, "groups": groups}),
@@ -5657,6 +5663,7 @@ class BatchSubmitTests(SubmissionTestCase):
                         {
                             "title": "单边带退款",
                             "category": self.category.pk,
+                            "payer_name": "张三",
                             "actual_amount": "0.00",
                             "files": [
                                 {"kind": "invoice", "amount": "20.00"},
@@ -8818,6 +8825,7 @@ class GroupIsolationTests(SubmissionTestCase):
                         {
                             "title": "打印费",
                             "category": self.category.pk,
+                            "payer_name": "张三",
                             "actual_amount": "5.00",
                             "invoice_amount": "5.00",
                             "files": [
@@ -9050,25 +9058,40 @@ class PayerIdentityTests(SubmissionTestCase):
         self.assertEqual(response.status_code, 302)
         item = Item.objects.latest("id")
         self.assertEqual(item.payer_name, "管理员")
+        self.assertEqual(item.owner, self.staff)
         self.assertEqual(item.uploaded_by, self.staff)
 
-    def test_invoice_manager_cannot_submit_free_text_self_payer(self):
+    def test_self_named_payer_defaults_to_submitter(self):
+        # 填本人姓名而未关联账号时按提交者本人记账
         response = self._submit_batch(self.student, {"name": "张三"})
-        self.assertEqual(response.status_code, 400)
-        self.assertIn("付款人是你本人", response.json()["error"])
-        self.assertFalse(Item.objects.exists())
+        self.assertEqual(response.status_code, 302)
+        item = Item.objects.latest("id")
+        self.assertEqual(item.payer_name, "张三")
+        self.assertEqual(item.owner, self.student)
+        self.assertEqual(item.uploaded_by, self.student)
 
-    def test_member_cannot_assign_payer(self):
+    def test_member_assigns_free_text_payer(self):
         response = self._submit_batch(self.student_b, {"name": "外部人员"})
-        self.assertEqual(response.status_code, 403)
-        self.assertFalse(Item.objects.exists())
+        self.assertEqual(response.status_code, 302)
+        item = Item.objects.latest("id")
+        self.assertEqual(item.payer_name, "外部人员")
+        self.assertIsNone(item.owner)
+        self.assertEqual(item.uploaded_by, self.student_b)
 
-    def test_batch_page_shows_payer_capability_only_for_invoice_manager(self):
-        # 付款人输入由组信息（group-info-data）驱动，随组切换更新
+    def test_member_links_account(self):
+        response = self._submit_batch(self.student_b, {"name": "张三", "user": self.student.pk})
+        self.assertEqual(response.status_code, 302)
+        item = Item.objects.latest("id")
+        self.assertEqual(item.payer_name, "张三")
+        self.assertEqual(item.owner, self.student)
+        self.assertEqual(item.uploaded_by, self.student_b)
+
+    def test_batch_page_offers_payer_options_to_every_member(self):
+        # 付款人输入与选项由组信息（group-info-data）驱动，随组切换更新
         self.client.force_login(self.student)
-        self.assertContains(self.client.get("/items/batch/"), '"can_assign_payer": true')
+        self.assertContains(self.client.get("/items/batch/"), '"payer_options": [{"id":')
         self.client.force_login(self.student_b)
-        self.assertContains(self.client.get("/items/batch/"), '"can_assign_payer": false')
+        self.assertContains(self.client.get("/items/batch/"), '"payer_options": [{"id":')
 
     def test_invoice_manager_must_provide_payer(self):
         response = self._submit_batch(self.student, {"name": ""})
@@ -9231,30 +9254,31 @@ class PayerIdentityTests(SubmissionTestCase):
         self.assertContains(response, "cell-payer")
         self.assertNotContains(response, "cell-payer editable")
 
-    def test_group_check_requires_payer_for_invoice_manager(self):
-        self.client.force_login(self.student)
-        response = self.client.post(
-            "/items/batch/check/",
-            json.dumps(
-                {
-                    "group": self.group.pk,
-                    "groups": [
-                        {
-                            "title": "打印费",
-                            "category": self.category.pk,
-                            "actual_amount": "5.00",
-                            "payer_name": "",
-                            "files": [
-                                {"kind": "invoice", "amount": "5.00"},
-                                {"kind": "payment", "amount": "5.00"},
-                            ],
-                        }
-                    ],
-                }
-            ),
-            content_type="application/json",
-        )
-        self.assertIn("请填写付款人", response.json()["groups"][0]["issues"])
+    def test_group_check_requires_payer(self):
+        for user in (self.student, self.student_b):
+            self.client.force_login(user)
+            response = self.client.post(
+                "/items/batch/check/",
+                json.dumps(
+                    {
+                        "group": self.group.pk,
+                        "groups": [
+                            {
+                                "title": "打印费",
+                                "category": self.category.pk,
+                                "actual_amount": "5.00",
+                                "payer_name": "",
+                                "files": [
+                                    {"kind": "invoice", "amount": "5.00"},
+                                    {"kind": "payment", "amount": "5.00"},
+                                ],
+                            }
+                        ],
+                    }
+                ),
+                content_type="application/json",
+            )
+            self.assertIn("请填写付款人", response.json()["groups"][0]["issues"])
 
     def test_inactive_payer_account_survives_panel_edit(self):
         payer = User.objects.create_user("inactive23", password="pw", first_name="停用")
@@ -9315,6 +9339,71 @@ class PayerIdentityTests(SubmissionTestCase):
         item.refresh_from_db()
         self.assertEqual(item.owner, self.student_b)
         self.assertEqual(item.payer_name, "李四")
+
+    def test_member_create_honors_payer_fields(self):
+        self.client.force_login(self.student_b)
+        response = self.client.post(
+            "/items/new/", _item_data(category=self.category.pk, payer_name="王五")
+        )
+        self.assertRedirects(response, "/")
+        item = Item.objects.latest("id")
+        self.assertEqual(item.payer_name, "王五")
+        self.assertIsNone(item.owner)
+        self.assertEqual(item.uploaded_by, self.student_b)
+
+    def test_member_create_links_payer_account(self):
+        # 姓名仍是提交者本人时随所选账号带出
+        self.client.force_login(self.student_b)
+        response = self.client.post(
+            "/items/new/",
+            _item_data(category=self.category.pk, payer_name="李四", owner=self.student_b.pk),
+        )
+        self.assertRedirects(response, "/")
+        item = Item.objects.latest("id")
+        self.assertEqual(item.payer_name, "李四")
+        self.assertEqual(item.owner, self.student_b)
+        self.assertEqual(item.uploaded_by, self.student_b)
+
+    def test_member_create_defaults_to_self_payer(self):
+        self.client.force_login(self.student_b)
+        response = self.client.post("/items/new/", _item_data(category=self.category.pk))
+        self.assertRedirects(response, "/")
+        item = Item.objects.latest("id")
+        self.assertEqual(item.payer_name, "李四")
+        self.assertEqual(item.owner, self.student_b)
+
+    def test_member_create_blank_payer_defaults_to_self(self):
+        self.client.force_login(self.student_b)
+        response = self.client.post(
+            "/items/new/", _item_data(category=self.category.pk, payer_name="")
+        )
+        self.assertRedirects(response, "/")
+        item = Item.objects.latest("id")
+        self.assertEqual(item.payer_name, "李四")
+        self.assertEqual(item.owner, self.student_b)
+
+    def test_member_edits_payer_in_panel(self):
+        item = self._create_item(self.student_b)
+        self.client.force_login(self.student_b)
+        response = self.client.post(
+            f"/items/{item.pk}/edit/",
+            _item_data(
+                category=self.category.pk,
+                payer_name="王五",
+                version=item.updated_at.isoformat(),
+            ),
+        )
+        self.assertRedirects(response, "/")
+        item.refresh_from_db()
+        self.assertEqual(item.payer_name, "王五")
+        self.assertIsNone(item.owner)
+
+    def test_member_panel_shows_payer_fields(self):
+        item = self._create_item(self.student_b)
+        self.client.force_login(self.student_b)
+        response = self.client.get(f"/items/{item.pk}/panel/")
+        self.assertContains(response, 'name="payer_name"')
+        self.assertContains(response, 'name="owner"')
 
     def test_export_zip_sanitizes_payer_name(self):
         item = Item.objects.create(
@@ -9681,6 +9770,7 @@ class ConcurrentSaveIsolationTests(SubmissionTestCase):
 
     def _edit_data(self, item, **overrides):
         data = _item_data(category=self.category.pk, **overrides)
+        data.setdefault("payer_name", item.payer_name)
         data["version"] = item.updated_at.isoformat()
         return data
 
@@ -9692,6 +9782,7 @@ class ConcurrentSaveIsolationTests(SubmissionTestCase):
         self.client.force_login(self.student)
         data = _item_data(
             category=self.category.pk,
+            payer_name="张三",
             title="新明细",
             actual_amount="356.50",
             invoice_amount="356.50",
@@ -9714,7 +9805,7 @@ class ConcurrentSaveIsolationTests(SubmissionTestCase):
         self.client.force_login(self.student)
         response = self.client.post(
             f"/items/{item.pk}/edit/",
-            _item_data(category=self.category.pk, title="新明细"),
+            _item_data(category=self.category.pk, title="新明细", payer_name="张三"),
             headers={"x-requested-with": "fetch"},
         )
         self.assertEqual(response.status_code, 409)
@@ -11576,6 +11667,7 @@ class BatchSelectionTests(SubmissionTestCase):
                         {
                             "title": "打印费",
                             "category": self.category.pk,
+                            "payer_name": "张三",
                             "actual_amount": "5.00",
                             "invoice_amount": "5.00",
                             "files": [
@@ -11701,6 +11793,7 @@ class BatchSelectionTests(SubmissionTestCase):
                         {
                             "title": "打印费",
                             "category": self.category.pk,
+                            "payer_name": "张三",
                             "actual_amount": "5.00",
                             "invoice_amount": "5.00",
                             "files": [
@@ -11725,6 +11818,7 @@ class BatchSelectionTests(SubmissionTestCase):
             {
                 "title": "物理书",
                 "category": self.category.pk,
+                "payer_name": "张三",
                 "actual_amount": "13.90",
                 "invoice_amount": "13.90",
                 "files": [
@@ -12210,6 +12304,7 @@ class StagingFilePathTests(SubmissionTestCase):
                 {
                     "title": "旧会话条目",
                     "category": self.category.pk,
+                    "payer_name": "张三",
                     "actual_amount": "10.00",
                     "files": [
                         {"file_id": file_id, "kind": "invoice", "amount": "10.00"},
@@ -12281,6 +12376,7 @@ class StagingFilePathTests(SubmissionTestCase):
                 {
                     "title": f"批量条目 {index}",
                     "category": self.category.pk,
+                    "payer_name": "张三",
                     "actual_amount": "10.00",
                     "files": [{"file_id": file_id, "kind": kind} for file_id, kind in file_ids],
                 }
@@ -12391,6 +12487,7 @@ class CheckPerfTests(SubmissionTestCase):
                 {
                     "title": f"判重条目 {index}",
                     "category": self.category.pk,
+                    "payer_name": "张三",
                     "actual_amount": "10.00",
                     "files": ids,
                 }
@@ -12430,6 +12527,7 @@ class CheckPerfTests(SubmissionTestCase):
                 {
                     "title": f"位置条目 {index}",
                     "category": self.category.pk,
+                    "payer_name": "张三",
                     "actual_amount": "10.00",
                     "files": ids,
                 }
@@ -12771,6 +12869,7 @@ class SelfServiceBatchTests(SubmissionTestCase):
                         {
                             "title": "打印费",
                             "category": self.category.pk,
+                            "payer_name": "成员甲",
                             "actual_amount": "5.00",
                             "invoice_amount": "5.00",
                             "files": [
@@ -13747,6 +13846,7 @@ class AdjustmentTests(SubmissionTestCase):
         self.client.force_login(self.student)
         data = {
             "title": self.item.title,
+            "payer_name": self.item.payer_name,
             "category": self.item.category_id,
             "actual_amount": "696.95",
             "invoice_amount": "718.00",
@@ -15175,6 +15275,7 @@ class DraftCheckTests(SubmissionTestCase):
                         {
                             "title": "有支付",
                             "category": self.category.pk,
+                            "payer_name": "张三",
                             "actual_amount": "10.00",
                             "files": [{"kind": "payment", "amount": "10.00"}],
                         },
@@ -15201,6 +15302,7 @@ class DraftCheckTests(SubmissionTestCase):
                         {
                             "title": "实物照片",
                             "category": self.category.pk,
+                            "payer_name": "张三",
                             "actual_amount": "",
                             "files": [{"kind": "invoice", "amount": "10.00"}, {"kind": "item"}],
                         }
@@ -15223,6 +15325,7 @@ class DraftCheckTests(SubmissionTestCase):
                         {
                             "title": "对公转账",
                             "category": self.category.pk,
+                            "payer_name": "张三",
                             "actual_amount": "80.00",
                             "invoice_amount": "80.00",
                             "files": [
@@ -15249,6 +15352,7 @@ class DraftCheckTests(SubmissionTestCase):
                         {
                             "title": "对公转账缺金额",
                             "category": self.category.pk,
+                            "payer_name": "张三",
                             "actual_amount": "10.00",
                             "invoice_amount": "10.00",
                             "files": [
@@ -15274,6 +15378,7 @@ class DraftCheckTests(SubmissionTestCase):
                         {
                             "title": "金额不平",
                             "category": self.category.pk,
+                            "payer_name": "张三",
                             "actual_amount": "80.00",
                             "files": [
                                 {"kind": "invoice", "amount": "100.00"},
@@ -15292,6 +15397,7 @@ class DraftCheckTests(SubmissionTestCase):
         group = {
             "title": "手改金额",
             "category": self.category.pk,
+            "payer_name": "张三",
             "files": [
                 {"kind": "invoice", "amount": "41.80"},
                 {"kind": "payment", "amount": "42.00"},
@@ -15585,6 +15691,7 @@ class NonFiniteAmountTests(SubmissionTestCase):
                         {
                             "title": "非有限金额",
                             "category": self.category.pk,
+                            "payer_name": "张三",
                             "actual_amount": "10.00",
                             "invoice_amount": "10.00",
                             "files": [
@@ -16682,6 +16789,7 @@ class FeedbackPromptTests(SubmissionTestCase):
                         {
                             "title": "明细",
                             "category": self.category.pk,
+                            "payer_name": "张三",
                             "actual_amount": "10.00",
                             "files": [
                                 {
@@ -17810,6 +17918,7 @@ class AttachmentFileConsistencyTests(SubmissionTestCase):
             {
                 "title": "硬盘",
                 "category": self.category.pk,
+                "payer_name": "张三",
                 "actual_amount": "80.00",
                 "invoice_amount": "100.00",
                 "files": [
