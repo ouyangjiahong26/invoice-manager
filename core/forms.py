@@ -7,7 +7,7 @@ from .models import FRICTION_CHOICES, Attachment, Feedback, Item
 
 
 class ItemPanelForm(forms.ModelForm):
-    """侧边栏新建/编辑表单。非 staff 剔除审核状态与付款人字段。"""
+    """侧边栏新建/编辑表单。付款人姓名与账号全员可填，非 staff 剔除审核状态字段。"""
 
     version = forms.CharField(widget=forms.HiddenInput, required=False)
 
@@ -37,9 +37,20 @@ class ItemPanelForm(forms.ModelForm):
         }
 
     def __init__(
-        self, *args, staff=False, frozen=False, review_separate=False, groups=None, **kwargs
+        self,
+        *args,
+        staff=False,
+        frozen=False,
+        review_separate=False,
+        groups=None,
+        submitter=None,
+        **kwargs,
     ):
         super().__init__(*args, **kwargs)
+        self.submitter = submitter
+        self.self_label = ""
+        if submitter is not None:
+            self.self_label = (submitter.get_full_name() or submitter.username)[:100]
         if self.instance.pk and self.instance.updated_at:
             # 编辑表单携带打开时的版本（updated_at），保存时与库中不一致则拒绝
             self.initial["version"] = self.instance.updated_at.isoformat()
@@ -65,10 +76,13 @@ class ItemPanelForm(forms.ModelForm):
                 help_text="条目提交到所选未上报批次，缺省取最近创建的未上报批次。"
                 "开启成员自助的组，非管理员成员只能提交到自己创建的批次",
             )
-        if not staff or frozen:
+        if frozen:
+            # 已上报批次内容冻结，付款人与审核状态一并不可改
             del self.fields["status"]
             del self.fields["owner"]
             del self.fields["payer_name"]
+        elif not staff:
+            del self.fields["status"]
         elif review_separate:
             # 侧边栏另有独立审核区，明细表单不再重复状态与审核意见
             del self.fields["status"]
@@ -100,14 +114,18 @@ class ItemPanelForm(forms.ModelForm):
             return cleaned
         payer_name = cleaned.get("payer_name")
         owner = cleaned.get("owner")
+        old_owner = getattr(self.instance, "owner", None)
+        old_label = "" if old_owner is None else (old_owner.get_full_name() or old_owner.username)
         if owner is not None:
-            old_owner = getattr(self.instance, "owner", None)
-            old_label = (
-                "" if old_owner is None else (old_owner.get_full_name() or old_owner.username)
-            )
-            if not payer_name or payer_name == old_label:
+            # 关联账号时姓名留空或未改（仍是原付款人或提交者本人）则随账号带出
+            if not payer_name or payer_name in {old_label, self.self_label}:
                 payer_name = (owner.get_full_name() or owner.username)[:100]
                 cleaned["payer_name"] = payer_name
+        elif payer_name == self.self_label or (not payer_name and not self.instance.pk):
+            # 留空（新建）或仍为提交者本人姓名：按提交者本人记账
+            payer_name = self.self_label
+            cleaned["payer_name"] = payer_name
+            cleaned["owner"] = self.submitter
         if not payer_name:
             self.add_error("payer_name", "请填写付款人姓名")
         return cleaned
