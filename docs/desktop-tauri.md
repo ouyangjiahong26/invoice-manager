@@ -1,9 +1,9 @@
-# 桌面端技术方案（Tauri 壳原型）
+# 桌面端技术方案（Tauri 壳）
 
 本文是 issue #2 的技术方案：用 Tauri 做桌面外壳，把现有 Django 应用作为
-sidecar 进程启动，WebView 加载本地端口。结论先行：方案可行，原型已在
-Linux 上完成端到端验证（见下文“原型验证结果”），Windows 构建链路已就绪，
-实测步骤见“Windows 实测步骤”。
+sidecar 进程启动，WebView 加载本地端口。方案可行，桌面端自 issue #13 起
+进入发布链路，Release 附件即本方案的产物（ADR-0054）。原型验证结果与
+人工实测步骤保留在本文，CI 对壳只做构建验证与 sidecar 启动冒烟。
 
 ## 选型
 
@@ -114,10 +114,11 @@ collect_data_files 一并打进包。原型在打包产物内完整跑通了导�
 
 - Linux：local/build.sh 用 PyInstaller 产出单文件本地服务可执行，
   带 --sidecar 时按目标三元组命名（invoice-manager-x86_64-unknown-linux-gnu）
-  放到 desktop/binaries/。desktop/tauri/ 下用 tauri build 产出 deb、rpm 与
-  AppImage，sidecar 经 externalBin 进入安装包。
+  放到 desktop/binaries/。desktop/tauri/ 下用 tauri build 产出 AppImage
+  （发布形态，ADR-0054）；deb 与 rpm 延后另行评估。
 - Windows：local/build.ps1 同样产出 invoice-manager-x86_64-pc-windows-msvc.exe，
-  tauri build 的 nsis 目标产出 setup.exe。
+  tauri build 的 nsis 目标产出 setup.exe；免安装 zip 由发布流水线组装
+  （壳 exe、sidecar exe、LICENSE、NOTICE 与使用说明）。
 - 两者都先覆盖 x86_64。arm64 待有真实设备收益再评估。
 - 构建机依赖：Linux 需要 Rust stable、Node 20+、webkit2gtk-4.1 开发库
   与 pyinstaller。Windows 需要 Python 3.12 x64、Rust stable-msvc、
@@ -216,9 +217,8 @@ Windows（win-ci 虚拟机，Windows Server 2025 x64，实测完成）：
 7. 干净系统（或新建用户配置文件）重复第 5 步，确认 WebView2 引导与
    首次启动初始化在无开发环境的机器上可用。
 
-## 原型与生产化的边界
+## 生产化的剩余边界
 
-原型证明的是“能打包、能启动、能用、能退出”，生产化还差：代码签名与
-自动更新落地、首次启动的引导界面
-（现在是凭据文件加说明）、错误窗口与崩溃收集、Windows 实机长期使用
-反馈。这些都不改变本方案的架构决策。
+桌面端已进入发布链路（ADR-0054），生产化还差：代码签名与自动更新落地、
+首次启动的引导界面（现在是凭据文件加说明）、错误窗口与崩溃收集、
+Windows 实机长期使用反馈。这些都不改变本方案的架构决策。

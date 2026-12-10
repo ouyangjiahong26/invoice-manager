@@ -16410,6 +16410,14 @@ class AppVersionTests(SimpleTestCase):
         self.assertIsNotNone(match, "CHANGELOG.md 缺少已发布版本段")
         self.assertEqual(settings.APP_VERSION, match.group(1))
 
+    def test_version_matches_tauri_conf(self):
+        conf = json.loads(
+            (Path(settings.BASE_DIR) / "desktop" / "tauri" / "tauri.conf.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        self.assertEqual(settings.APP_VERSION, conf["version"])
+
 
 class AppVersionDisplayTests(SubmissionTestCase):
     def test_header_shows_version_on_board(self):

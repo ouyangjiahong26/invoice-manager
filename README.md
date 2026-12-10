@@ -66,7 +66,7 @@ DEBUG=1 uv run python manage.py runserver   # http://127.0.0.1:8000/
 
 ## 本地单机使用
 
-没有 Python 环境的个人用户，到 [Releases](https://github.com/ouyangjiahong26/invoice-manager/releases/latest) 下载 Windows 或 Linux 的单文件可执行程序，运行即在 `127.0.0.1` 起一个本地服务，浏览器完成登录与导出。数据全部集中在一个数据目录，备份就是复制目录。下载与校验、数据目录位置、升级方式与常见问题见 [`docs/local-web.md`](docs/local-web.md)。
+没有 Python 环境的个人用户，到 [Releases](https://github.com/ouyangjiahong26/invoice-manager/releases/latest) 下载桌面端应用：Windows 安装包（或免安装 zip）与 Linux AppImage，双击打开原生窗口即可使用。数据全部集中在一个数据目录，备份就是复制目录。下载与校验、数据目录位置、升级方式与常见问题见 [`docs/local-web.md`](docs/local-web.md)。
 
 ## 部署
 

@@ -1,6 +1,6 @@
 # 本地单机使用
 
-这篇讲怎么在没有 Python 环境的电脑上，把报销管理系统作为一个本地单机服务跑起来。适合个人整理自己的发票，下载一个文件就能用。组内协作、多人审核与生产部署见 [deployment.md](deployment.md)。
+这篇讲怎么在没有 Python 环境的电脑上，把报销管理系统作为一个桌面应用跑起来。适合个人整理自己的发票，下载安装包或免安装包，双击打开原生窗口就能用。组内协作、多人审核与生产部署见 [deployment.md](deployment.md)。
 
 ## 适用场景与不支持的能力
 
@@ -15,34 +15,38 @@
 
 到 [Releases](https://github.com/ouyangjiahong26/invoice-manager/releases/latest) 下载对应平台的文件：
 
-- Windows：`invoice-manager-<版本>-windows-x64.exe`
-- Linux x64：`invoice-manager-<版本>-linux-x64.tar.gz`
+- Windows 安装包（推荐）：`invoice-manager-<版本>-windows-x64-setup.exe`，装完从开始菜单启动
+- Windows 免安装 zip：`invoice-manager-<版本>-windows-x64-desktop.zip`，解压后双击 `invoice-manager.exe`
+- Linux x64：`invoice-manager-<版本>-linux-x64.AppImage`
 - 校验和：`SHA256SUMS`
 
 校验（可选）：
 
 ```bash
 sha256sum -c SHA256SUMS --ignore-missing   # Linux
-certutil -hashfile invoice-manager-1.17.2-windows-x64.exe SHA256   # Windows
+certutil -hashfile invoice-manager-1.17.2-windows-x64-setup.exe SHA256   # Windows
 ```
 
 对比输出与 `SHA256SUMS` 里对应行是否一致。
 
-## Windows 步骤
+## Windows 步骤（安装包）
 
-1. 双击 `invoice-manager-<版本>-windows-x64.exe`。
-2. 首次运行可能弹出 SmartScreen 提示“Windows 已保护你的电脑”。点击“更多信息”，再点“仍要运行”。原因是程序未做代码签名，不是检测到威胁。
-3. 会出现一个黑色控制台窗口，显示服务地址、数据目录与管理员账号信息。这个窗口就是服务本体，最小化即可，关闭窗口即停止服务。
-4. 首次启动要初始化数据库与演示数据，等待十几秒后浏览器自动打开登录页。以后每次启动几秒内就绪。
+1. 双击 `invoice-manager-<版本>-windows-x64-setup.exe`。首次运行可能弹出 SmartScreen 提示“Windows 已保护你的电脑”，点击“更多信息”，再点“仍要运行”。原因是程序未做代码签名，不是检测到威胁。
+2. 安装器自动处理 WebView2 引导，按提示装完。
+3. 从开始菜单启动 `invoice-manager`（应用窗口标题是“发票报销管理”）。首次启动要初始化数据库与演示数据，等待十几秒后应用窗口打开登录页，以后每次启动几秒内就绪。
+4. 关闭窗口即退出应用；托盘图标菜单里有“显示主窗口”与“退出”。
 5. 管理员账号在数据目录的 `first-run-credentials.txt` 里，用户名 `admin`，登录后请自行修改密码。
+
+免安装 zip 的用户解压后双击 `invoice-manager.exe`，启动与登录步骤相同，zip 内附使用说明。WebView2 Runtime 在较新系统内置，缺失时用安装包版本，它会自动下载引导。
 
 ## Linux 步骤
 
-1. 解压 `tar -xzf invoice-manager-<版本>-linux-x64.tar.gz`，得到目录 `invoice-manager-<版本>-linux-x64/`，内含可执行文件。
-2. 运行 `./invoice-manager-<版本>-linux-x64/invoice-manager`。
-3. Linux 产物要求 glibc 2.36 及以上（Debian 12、Ubuntu 24.04 及以上的主流发行版都满足；Ubuntu 22.04 的 glibc 是 2.35，跑不起来）。更老的发行版请按仓库源码自行运行。
-4. 首次启动等待十几秒后浏览器自动打开登录页。没有桌面环境时，从控制台输出里读出服务地址，用浏览器手动打开 `http://127.0.0.1:<端口>/`。
-5. 管理员账号在数据目录的 `first-run-credentials.txt` 里。
+1. 下载 `invoice-manager-<版本>-linux-x64.AppImage`，加执行权限后运行：
+   `chmod +x invoice-manager-<版本>-linux-x64.AppImage && ./invoice-manager-<版本>-linux-x64.AppImage`
+   桌面环境里也可以直接双击。
+2. Linux 产物要求 glibc 2.36 及以上（Debian 12、Ubuntu 24.04 及以上的主流发行版都满足；Ubuntu 22.04 的 glibc 是 2.35，跑不起来）。更老的发行版请按仓库源码自行运行。
+3. 首次启动等待十几秒后应用窗口打开登录页。关闭窗口即退出应用，托盘提供显示与退出。
+4. 管理员账号在数据目录的 `first-run-credentials.txt` 里。
 
 ## 数据目录与备份
 
@@ -57,39 +61,32 @@ certutil -hashfile invoice-manager-1.17.2-windows-x64.exe SHA256   # Windows
 
 ## 升级
 
-下载新版本的可执行文件替换旧文件，启动时自动执行新增的数据库迁移与静态文件收集，数据目录不动。降级回旧版本不受支持，迁移后的数据库旧程序可能打不开，请先备份整个数据目录。
+安装包用户下载新版本覆盖安装；免安装 zip 用户用新版解压目录替换旧目录；AppImage 用户用新文件替换旧文件。启动时自动执行新增的数据库迁移与静态文件收集，数据目录不动。降级回旧版本不受支持，迁移后的数据库旧程序可能打不开，请先备份整个数据目录。
 
 ## 识别服务密钥
 
-识别与配对依赖 DeepSeek 模型，密钥由用户自备。未配置密钥时系统其余功能正常，批量提交页走单条提交入口。配置方式是设环境变量 `DEEPSEEK_API_KEY` 后再启动服务（Windows 用 `set DEEPSEEK_API_KEY=你的密钥` 后在同一控制台运行，Linux 用 `DEEPSEEK_API_KEY=你的密钥 ./invoice-manager`）。AI 助手与反馈弹窗在本地服务中始终关闭。
+识别与配对依赖 DeepSeek 模型，密钥由用户自备。未配置密钥时系统其余功能正常，批量提交页走单条提交入口。配置方式是设置用户级环境变量 `DEEPSEEK_API_KEY` 后重新启动应用：Windows 在命令行执行 `setx DEEPSEEK_API_KEY "你的密钥"`，对之后新启动的进程生效；Linux 把 `export DEEPSEEK_API_KEY=你的密钥` 写进自启动环境，或从终端启动应用。AI 助手与反馈弹窗在桌面端始终关闭。
 
 ## 演示数据与演示账号
 
 首次启动会生成一套演示数据（演示组、四个演示账号与虚构条目），方便下载后立刻看到完整界面。演示账号 `demo_admin`、`demo_student`、`demo_student2`、`demo_invoice` 的口令是公开的 `demo-pass-2026`，本机其他系统账号也能从回环地址登录。正式使用前请在 `/admin/` 后台停用或修改这些账号。演示数据不影响你自己新建的批次与条目。
 
-## 命令行参数
+## 数据目录覆盖与口令重置
 
-| 参数 | 作用 |
-| --- | --- |
-| `--port N` | 指定 HTTP 端口，缺省自动选择空闲端口 |
-| `--data-dir PATH` | 指定数据目录，缺省用平台用户数据目录 |
-| `--no-browser` | 启动后不自动打开浏览器 |
-| `--reset-admin-password` | 重置管理员口令并重写凭据文件后退出，服务运行中会拒绝 |
-| `--version` | 打印版本号后退出 |
+数据目录缺省在平台用户数据目录，设环境变量 `INVOICE_DATA_DIR` 可指到其他位置（多份布局并存或把数据放移动盘时用），对之后启动的应用生效。
 
-忘记管理员密码时，先停止服务，再运行 `invoice-manager --reset-admin-password`，新口令写在凭据文件里。
+忘记管理员密码时：先退出应用，免安装 zip 用户在解压目录用命令行运行 `invoice-manager-x86_64-pc-windows-msvc.exe --reset-admin-password`；安装包用户在安装目录（开始菜单快捷方式指向的位置）找到同名 sidecar 可执行，带同样参数运行。新口令写回数据目录的凭据文件。sidecar 也支持 `--port N`、`--data-dir PATH`、`--no-browser` 与 `--version`，直接命令行运行它等于启动本地服务本体。
 
 ## 常见问题
 
-- **双击后窗口一闪而过**：启动失败的提示在窗口关闭前等待回车。若被杀毒软件拦截，为该文件添加信任或换一个下载来源核对校验和。
-- **提示“服务已在运行”**：同一数据目录同时只允许一个服务。按提示里的地址直接使用在运行的服务；确认没有在运行时删除数据目录里的 `server.lock` 再启动。
-- **提示端口被占用**：用 `--port` 换一个端口。
-- **浏览器没有自动打开**：从控制台输出读出地址手动打开。
+- **双击后窗口没出现或很快消失**：应用启动失败会直接退出，原因看数据目录 `logs/local-server.log` 的末尾几十行。常见原因是同一数据目录已有服务在运行，或杀毒软件拦截了 sidecar。
+- **提示“服务已在运行”**：同一数据目录同时只允许一个服务。确认没有在运行时删除数据目录里的 `server.lock` 再启动。
+- **被 SmartScreen 或杀毒软件拦截**：程序未做代码签名。SmartScreen 点“更多信息”再“仍要运行”；文件被杀毒软件删除时，对照 `SHA256SUMS` 核对校验和后重新获取。
 - **报错日志**：数据目录 `logs/local-server.log`，提交问题时附上它的末尾几十行。
 
 ## 为什么不做 Docker
 
-Docker Desktop 在 Windows 上要求开启虚拟化并安装数 GB 的运行时，对没有技术背景的个人用户仍是门槛。单文件可执行下载即用，覆盖了同一需求，Docker 不作为分发方式提供。
+Docker Desktop 在 Windows 上要求开启虚拟化并安装数 GB 的运行时，对没有技术背景的个人用户仍是门槛。桌面端应用下载即用，覆盖了同一需求，Docker 不作为分发方式提供。
 
 ## 与生产部署的区别
 

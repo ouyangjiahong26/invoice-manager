@@ -1,8 +1,9 @@
-# 可复用的本地服务产物构建（ADR-0053）：Linux x64 在 python:3.12-slim-bookworm
-# 容器内构建，glibc 下限 2.36；Windows x64 在 windows-latest 上构建。构建后各做
-# 一次启动冒烟：临时数据目录加固定端口起服务，/healthz/ 返回 200，首启凭据与
-# 初始化标记落盘。ci.yml 在 PR 与 main 上调用（构建结果可见），release.yml 在
-# 标签发布时调用。
+# 桌面端产物构建（ADR-0054）：Linux x64 壳与 sidecar 同放 python:3.12-slim-bookworm
+# 容器构建，glibc 下限 2.36，产出 AppImage；Windows x64 在 windows-latest 上构建，
+# 产出 NSIS 安装包与免安装 zip。两平台各做一次 sidecar 启动冒烟：临时数据目录加
+# 固定端口起服务，/healthz/ 返回 200，首启凭据与初始化标记落盘。壳的窗口、托盘与
+# 安装引导不进 CI，人工实测步骤见 docs/desktop-tauri.md。ci.yml 在 PR 与 main 上
+# 调用（构建结果可见），release.yml 在标签发布时调用。
 name: Standalone build
 
 on:
@@ -22,19 +23,33 @@ jobs:
         with:
           pr_number: ${{ github.event.inputs.pr_number }}
           head_sha: ${{ github.event.inputs.head_sha }}
-      - name: 容器内构建（glibc 下限取 bookworm 的 2.36）
+      - name: 容器内构建（壳与 sidecar 同放 bookworm，glibc 下限取 2.36）
         run: |
           docker run --rm -v "$PWD":/repo -w /repo python:3.12-slim-bookworm bash -c '
             set -euo pipefail
-            apt-get update -qq && apt-get install -y --no-install-recommends binutils
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update -qq
+            # 壳的编译依赖（webkit2gtk 与 gtk 的 -dev 包）与下载工具
+            apt-get install -y --no-install-recommends binutils build-essential pkg-config file \
+              libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev \
+              libxdo-dev libssl-dev ca-certificates curl gnupg
+            curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
+            apt-get install -y --no-install-recommends nodejs
+            curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+            export PATH="$HOME/.cargo/bin:$PATH"
             pip install -r requirements.lock -r requirements-build.lock
-            local/build.sh'
-          sudo chown -R "$(id -u):$(id -g)" local
+            local/build.sh --sidecar
+            cd desktop/tauri
+            # 容器内没有 FUSE，AppImage 工具以解压方式运行
+            APPIMAGE_EXTRACT_AND_RUN=1 npx -y @tauri-apps/cli@^2 build --bundles appimage
+          '
+      - name: 归还产物属主
+        run: sudo chown -R "$(id -u):$(id -g)" local desktop
       - name: 取版本号
         run: |
           version="$(python3 -c 'import re, pathlib; match = re.search(r"APP_VERSION\s*=\s*\"([^\"]+)\"", pathlib.Path("config/settings.py").read_text()); print(match.group(1))')"
           echo "VERSION=$version" >> "$GITHUB_ENV"
-      - name: 启动冒烟
+      - name: sidecar 启动冒烟
         run: |
           data_dir="$RUNNER_TEMP/smoke-data"
           ./local/dist/invoice-manager --port 8746 --no-browser --data-dir "$data_dir" &
@@ -48,16 +63,15 @@ jobs:
           test -f "$data_dir/first-run-credentials.txt"
           test -f "$data_dir/.bootstrapped"
           kill "$pid"
-      - name: 打包
+      - name: 整理产物
         run: |
-          mkdir -p "local/release/invoice-manager-$VERSION-linux-x64"
-          cp local/dist/invoice-manager "local/release/invoice-manager-$VERSION-linux-x64/"
-          cp LICENSE NOTICE "local/release/invoice-manager-$VERSION-linux-x64/"
-          tar -czf "local/release/invoice-manager-$VERSION-linux-x64.tar.gz" -C local/release "invoice-manager-$VERSION-linux-x64"
+          appimage="$(find desktop/tauri/target/release/bundle/appimage -name "*.AppImage" | head -1)"
+          [ -n "$appimage" ] || { echo "找不到 AppImage 产物" >&2; exit 1; }
+          cp "$appimage" "invoice-manager-$VERSION-linux-x64.AppImage"
       - uses: actions/upload-artifact@v4
         with:
           name: invoice-manager-linux-x64
-          path: local/release/invoice-manager-*-linux-x64.tar.gz
+          path: invoice-manager-*-linux-x64.AppImage
           if-no-files-found: error
 
   windows-x64:
@@ -73,6 +87,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
       - run: pip install -r requirements.lock -r requirements-build.lock
       - name: 取版本号
         run: |
@@ -84,9 +101,9 @@ jobs:
             Write-Host "config/settings.py 里找不到 APP_VERSION"
             exit 1
           }
-      - name: 构建
-        run: ./local/build.ps1
-      - name: 启动冒烟
+      - name: sidecar 构建
+        run: ./local/build.ps1 -Sidecar
+      - name: sidecar 启动冒烟
         shell: pwsh
         run: |
           $dataDir = Join-Path $env:RUNNER_TEMP "smoke-data"
@@ -107,10 +124,26 @@ jobs:
           if (-not (Test-Path (Join-Path $dataDir "first-run-credentials.txt"))) { exit 1 }
           if (-not (Test-Path (Join-Path $dataDir ".bootstrapped"))) { exit 1 }
           Stop-Process -Id $proc.Id -Force
-      - name: 命名产物
-        run: Move-Item local/dist/invoice-manager.exe "invoice-manager-$env:VERSION-windows-x64.exe"
+      - name: 壳构建与 NSIS 安装包
+        working-directory: desktop/tauri
+        run: npx -y @tauri-apps/cli@^2 build --bundles nsis
+      - name: 整理产物
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem "desktop/tauri/target/release/bundle/nsis" -Filter "*-setup.exe" | Select-Object -First 1
+          if (-not $setup) { Write-Host "找不到 NSIS 安装包"; exit 1 }
+          Copy-Item $setup.FullName "invoice-manager-$env:VERSION-windows-x64-setup.exe"
+          # 免安装 zip：壳 exe 与 sidecar 同目录，sidecar 按三元组命名供壳解析
+          New-Item -ItemType Directory -Force -Path desktop-zip | Out-Null
+          Copy-Item desktop/tauri/target/release/invoice-manager-desktop.exe desktop-zip/invoice-manager.exe
+          Copy-Item desktop/binaries/invoice-manager-x86_64-pc-windows-msvc.exe desktop-zip/
+          Copy-Item LICENSE, NOTICE desktop-zip/
+          Copy-Item local/usage-notes.txt desktop-zip/使用说明.txt
+          Compress-Archive -Path desktop-zip/* -DestinationPath "invoice-manager-$env:VERSION-windows-x64-desktop.zip" -Force
       - uses: actions/upload-artifact@v4
         with:
           name: invoice-manager-windows-x64
-          path: invoice-manager-*-windows-x64.exe
+          path: |
+            invoice-manager-*-windows-x64-setup.exe
+            invoice-manager-*-windows-x64-desktop.zip
           if-no-files-found: error

@@ -1,5 +1,6 @@
-# 标签发布：校验 tag 与 settings.APP_VERSION、CHANGELOG 一致，构建两平台产物，
-# 人工批准后创建 GitHub Release（#5）。产物构建复用 standalone.yml。
+# 标签发布：校验 tag 与 settings.APP_VERSION、CHANGELOG、tauri.conf.json 一致，
+# 构建两平台桌面端产物（ADR-0054），人工批准后创建 GitHub Release（#5）。
+# 产物构建复用 standalone.yml。
 name: Release
 
 on:
@@ -26,7 +27,7 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           python - <<'PY'
-          import os, pathlib, re, sys
+          import json, os, pathlib, re, sys
 
           tag = os.environ["TAG"].lstrip("v")
           settings_text = pathlib.Path("config/settings.py").read_text(encoding="utf-8")
@@ -36,6 +37,9 @@ jobs:
           changelog = pathlib.Path("CHANGELOG.md").read_text(encoding="utf-8")
           if f"## [{tag}]" not in changelog:
               sys.exit(f"CHANGELOG.md 缺少 {tag} 的版本段")
+          tauri = json.loads(pathlib.Path("desktop/tauri/tauri.conf.json").read_text(encoding="utf-8"))
+          if tauri.get("version") != tag:
+              sys.exit(f"tag 是 v{tag}，tauri.conf.json 的 version 是 {tauri.get('version') or '缺失'}")
           PY
           echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
 
@@ -75,7 +79,11 @@ jobs:
       - name: 生成校验和
         run: |
           cd release-files
-          sha256sum "invoice-manager-$VERSION-linux-x64.tar.gz" "invoice-manager-$VERSION-windows-x64.exe" > SHA256SUMS
+          sha256sum \
+            "invoice-manager-$VERSION-linux-x64.AppImage" \
+            "invoice-manager-$VERSION-windows-x64-setup.exe" \
+            "invoice-manager-$VERSION-windows-x64-desktop.zip" \
+            > SHA256SUMS
       - name: 创建 Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -88,8 +96,9 @@ jobs:
             exit 0
           fi
           gh release create "$TAG_NAME" \
-            "invoice-manager-$VERSION-linux-x64.tar.gz" \
-            "invoice-manager-$VERSION-windows-x64.exe" \
+            "invoice-manager-$VERSION-linux-x64.AppImage" \
+            "invoice-manager-$VERSION-windows-x64-setup.exe" \
+            "invoice-manager-$VERSION-windows-x64-desktop.zip" \
             SHA256SUMS \
             --title "$TAG_NAME" \
             --notes-file /tmp/notes.md \

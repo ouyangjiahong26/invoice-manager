@@ -2,6 +2,8 @@
 
 日期：2026-12-09　状态：已接受　关联：issue #1、ADR-0052 无直接关系、issue #2 的桌面端原型
 
+修订（2026-12-10）：分发形态一项由 ADR-0054 取代，Release 附件改为桌面端应用形态（Windows NSIS 安装包与免安装 zip、Linux AppImage），控制台形态单文件与 tar.gz 停发。本 ADR 其余决策（waitress 加 whitenoise、数据目录与初始化约定、bookworm 构建、单实例锁、启动失败处理）仍然有效。
+
 ## 背景
 
 issue #1 要求 Windows 与 Linux 用户不装 Python 就能起本地 Web 服务。issue #2 已落一套桌面端原型：数据目录与端口约定（`INVOICE_DATA_DIR`）、首次启动初始化（迁移、collectstatic、管理员、演示数据、`.bootstrapped` 标记）、stdin 看门狗、健康检查端点与 PyInstaller 打包，服务栈是 `runserver --insecure`。
