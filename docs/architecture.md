@@ -35,11 +35,12 @@ Django 6.1 项目，项目配置包 `config`，唯一 app `core`，全函数视�
 - 条目下可有多个 `Attachment`（kind ∈ invoice/payment/transfer/refund/discount/deduction/order/support/item，discount=优惠与 deduction=扣款合称调整记录，不要求文件，可绑定本条目一张发票，不进入实付公式，见 ADR-0038；payment=支付记录与 transfer=对公转账凭证合称付款凭证，transfer 必须有文件与金额，不存平台单号、商户单号与发票号码，见 ADR-0048；order=平台订单截图，按同单号挂组但不参与金额，ADR-0029；support=证明材料按金额唯一命中且候选材料金额唯一时挂组但同样不参与金额与配平，item=实物图不参与金额与配对，ADR-0011、ADR-0028、ADR-0035），金额与号码（平台单号/商户单号/发票号码）挂在附件上，实物图只存内容摘要，见 ADR-0005。条目或拆分组至少有一份付款凭证附件才能保存、提交与通过审核。
 - 实付款 = 付款凭证合计 − 退款记录合计，付款凭证包含支付记录与对公转账凭证，发票金额 = 发票附件合计，发票净额 = 发票金额 − 优惠合计 + 扣款合计。页面自动回填、服务端 `check_item` 核对一致性，调整记录只解释差额与参与拆分分摊。缺付款凭证在条目保存、附件变更、拆分、批量提交、审核通过与上报时拒绝。
 - 拆分组由 `split_group` 标识，组内共享付款凭证与退款附件。看板显示“拆分组”标记，侧边栏列出同组条目与组合计，审核与结算可整组应用，整组写入后只归档一次。缺付款凭证闸口按组判定，组内任一付款凭证附件即放行（ADR-0048）。删除按整组执行：勾选组内任一条即选中整组，单条与批量删除都清理组内全部条目与附件，组内任一条越权或已上报时整组拒绝，决策见 ADR-0037。附件变化经 `core.audit.mark_attachments` 注入快照，仍由 Item 信号统一落 `AuditLog`。
+- 合付组由 `shared_payment_group` 标识，多个条目共用同一笔付款凭证（如一笔支付为五张车票共同佐证）。侧边栏列出同组条目与组内实付、付款凭证合计，可编辑者勾选同组、同付款人、未上报批次中支付单号相同的条目建立，增减记入操作留痕。判重时组内支付记录的平台单号与商户单号不参与跨条目比对，发票号码与平台订单截图单号照常。金额按组合计，同一笔支付的多份截图按单号只计一次。与拆分组互斥，决策见 ADR-0056。
 - 交通明细：市内交通费与高铁/飞机/火车两类的明细建议写成“出发地到目的地 YYYY-MM-DD”。识别结果在 `ocr_data` 存 `invoice_date`、`travel_date`、`paid_on`、`departure`、`destination`，日期按行程单或车票出行日期、支付交易日期、发票开票日期的顺序取第一个可用的，地点缺失时退回原摘要，归一化不拆路线与日期，决策见 ADR-0039。
 
 ## 校验与闸口
 
-警告类业务规则唯一实现在 `core/validation.py: check_item`（十二条警告规则：缺付款凭证、附件合计、实付>发票净额、发票净额与实付差额未被调整解释、优惠合计超过发票、优惠金额超过所绑定发票、平台单号、深色支付记录、抬头/税号、跨条目单号重复、明细超长、明细含发票品类标记），保存后共用，不阻断。缺付款凭证、条目新建与侧边栏保存、附件行内编辑与删除、拆分、批量提交另走拒绝闸口，拆分组按组判定（ADR-0048）。跨条目单号判重 `duplicate_number_hits_for` 同时供审核置为已通过与批次上报（settlement.submit）作拒绝闸口，口径含发票号码、平台单号与商户单号，只在同类型附件之间比对，范围是全系统所有组、不限批次、含已归档批次，审核退回、财务退回与不再上报条目不参与，保存警告只提示命中的单号不透露对方条目信息。闸口证据按 `can_view_item` 脱敏，无对方条目查看权的人只看附件类型、单号与“其他组”或“其他条目”提示。审核置为已通过还要求目标条目或拆分组至少有一份付款凭证附件，与单号判重同层。上报另检查参与上报的每个条目或拆分组都有付款凭证附件，以及每个发票附件都有发票号码，缺付款凭证或缺号码即拒绝并逐条列出条目与附件。
+警告类业务规则唯一实现在 `core/validation.py: check_item`（十二条警告规则：缺付款凭证、附件合计、实付>发票净额、发票净额与实付差额未被调整解释、优惠合计超过发票、优惠金额超过所绑定发票、平台单号、深色支付记录、抬头/税号、跨条目单号重复、明细超长、明细含发票品类标记），保存后共用，不阻断。缺付款凭证、条目新建与侧边栏保存、附件行内编辑与删除、拆分、批量提交另走拒绝闸口，拆分组按组判定（ADR-0048）。跨条目单号判重 `duplicate_number_hits_for` 同时供审核置为已通过与批次上报（settlement.submit）作拒绝闸口，口径含发票号码、平台单号与商户单号，只在同类型附件之间比对，范围是全系统所有组、不限批次、含已归档批次，审核退回、财务退回与不再上报条目不参与，同一合付组内的支付记录单号不参与比对，保存警告只提示命中的单号不透露对方条目信息。闸口证据按 `can_view_item` 脱敏，无对方条目查看权的人只看附件类型、单号与“其他组”或“其他条目”提示。审核置为已通过还要求目标条目或拆分组至少有一份付款凭证附件，与单号判重同层。上报另检查参与上报的每个条目或拆分组都有付款凭证附件，以及每个发票附件都有发票号码，缺付款凭证或缺号码即拒绝并逐条列出条目与附件。
 
 ## 批次生命周期
 
@@ -69,7 +70,7 @@ Django 6.1 项目，项目配置包 `config`，唯一 app `core`，全函数视�
 ## 目录结构
 
 - `config/`：settings/urls/wsgi/asgi，settings 全环境变量驱动；`local.py` 与 `settings_local.py` 承载本地服务的数据目录、端口与服务栈约定（ADR-0053）
-- `core/`：models（GroupSettings、Batch、BatchLog、BatchDeletion、Category、Item、Attachment、Feedback、LoginRelease、AuditLog）、views、forms、access（组、可见范围、编辑与结算权限）、settlement（批次生命周期与条目结算状态流转）、batch_deletion（批次删除七道闸口、快照与留痕）、exporting（导出与删除快照共用的 Excel/zip 构建）、splitting（拆分组查询与组合计）、assistant（AI 助手提示与模型代理）、llm（模型调用共用的超时、退避与熔断）、advice（条目校验的按需修正建议）、feedback（登录反馈弹窗的触发条件）、onboarding（入站宣传片门禁与视频流）、validation、vision、pairing、staging（配对会话暂存）、audit、attachments（附件构造/解析共享工具）、suggest（LLM 配对/建议共享工具）、admin、management/commands（import_batch、cleanup_deleted_batches、find_orphan_attachments、seed_demo_data、storage_report、cleanup_archived_attachments）、templates/core/
+- `core/`：models（GroupSettings、Batch、BatchLog、BatchDeletion、Category、Item、Attachment、Feedback、LoginRelease、AuditLog）、views、forms、access（组、可见范围、编辑与结算权限）、settlement（批次生命周期与条目结算状态流转）、batch_deletion（批次删除七道闸口、快照与留痕）、exporting（导出与删除快照共用的 Excel/zip 构建）、payment_groups（合付组成员边界与组合计）、splitting（拆分组查询与组合计）、assistant（AI 助手提示与模型代理）、llm（模型调用共用的超时、退避与熔断）、advice（条目校验的按需修正建议）、feedback（登录反馈弹窗的触发条件）、onboarding（入站宣传片门禁与视频流）、validation、vision、pairing、staging（配对会话暂存）、audit、attachments（附件构造/解析共享工具）、suggest（LLM 配对/建议共享工具）、admin、management/commands（import_batch、cleanup_deleted_batches、find_orphan_attachments、seed_demo_data、storage_report、cleanup_archived_attachments）、templates/core/
 - `local/`：本地服务入口与打包（`entry.py`、`local.spec`、`build.sh`、`build.ps1`），Tauri 桌面壳（`desktop/tauri/`）与独立可执行共用，见 [desktop-tauri.md](desktop-tauri.md) 与 [local-web.md](local-web.md)
 - `docs/agents/`：工程技能 harness 配置（issue tracker、分诊标签、领域文档约定）
 - `docs/adr/`：架构决策记录；`docs/user-guide.md` 为面向用户的报销指南；`GLOSSARY.md` 为领域术语表

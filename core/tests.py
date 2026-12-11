@@ -2493,6 +2493,231 @@ class CrossItemDuplicateTests(SubmissionTestCase):
         self.assertIsNotNone(self.batch.submitted_at)
 
 
+SHARED_ORDER_NO = "4500000411202612094632228937"
+SHARED_MERCHANT_NO = "M2026120929706280"
+
+
+class SharedPaymentGroupTests(SubmissionTestCase):
+    """合付组：多个条目共用一笔付款凭证时的判重、金额核对与成员边界（ADR-0056）。"""
+
+    def setUp(self):
+        super().setUp()
+        self.tickets = [self._ticket(index) for index in range(5)]
+
+    def _ticket(
+        self,
+        index,
+        *,
+        actual="700.00",
+        payer="张三",
+        batch=None,
+        order_no=SHARED_ORDER_NO,
+        merchant_no=SHARED_MERCHANT_NO,
+    ):
+        item = Item.objects.create(
+            owner=self.student,
+            uploaded_by=self.student,
+            payer_name=payer,
+            batch=batch or self.batch,
+            category=self.category,
+            title=f"北京西到长沙南 2026-12-0{index + 1}",
+            actual_amount=Decimal(actual),
+            invoice_amount=Decimal("700.00"),
+            position=Item.next_position(),
+        )
+        Attachment.objects.create(
+            item=item,
+            kind=Attachment.KIND_INVOICE,
+            amount=Decimal("700.00"),
+            invoice_no=f"INV2026120{index}",
+        )
+        Attachment.objects.create(
+            item=item,
+            kind=Attachment.KIND_PAYMENT,
+            amount=Decimal("3500.00"),
+            order_no=order_no,
+            merchant_no=merchant_no,
+        )
+        return item
+
+    def _group(self, item, members, action="join"):
+        self.client.force_login(self.staff)
+        data = {"action": action, "member": [member.pk for member in members]}
+        return self.client.post(f"/items/{item.pk}/payment-group/", data)
+
+    def _approve(self, item):
+        self.client.force_login(self.staff)
+        return self.client.post(
+            f"/items/{item.pk}/review/", {"status": "approved", "comment": "通过"}
+        )
+
+    def _repeat_warnings(self, item):
+        return [warning for warning in check_item(item) if "重复" in warning]
+
+    def test_grouping_clears_duplicate_and_amount_warnings(self):
+        first = self.tickets[0]
+        self.assertEqual(len(self._repeat_warnings(first)), 1)
+        self.assertIn("支付与退款附件合计与填写的实付款不一致，请核对", check_item(first))
+        response = self._group(first, self.tickets[1:])
+        self.assertEqual(response.status_code, 200)
+        for item in self.tickets:
+            item.refresh_from_db()
+            self.assertTrue(item.shared_payment_group)
+            self.assertEqual(self._repeat_warnings(item), [])
+            self.assertNotIn("支付与退款附件合计与填写的实付款不一致，请核对", check_item(item))
+        for item in self.tickets:
+            self.assertEqual(self._approve(item).status_code, 200)
+        response = self.client.post(f"/batches/{self.batch.pk}/report/", follow=True)
+        self.assertContains(response, "已上报批次")
+        self.batch.refresh_from_db()
+        self.assertIsNotNone(self.batch.submitted_at)
+
+    def test_group_does_not_exempt_invoice_number(self):
+        self.assertEqual(self._group(self.tickets[0], self.tickets[1:]).status_code, 200)
+        self.tickets[2].attachments.filter(kind=Attachment.KIND_INVOICE).update(
+            invoice_no="INV20261200"
+        )
+        response = self._approve(self.tickets[2])
+        self.assertEqual(response.status_code, 400)
+        error = response.json()["error"]
+        self.assertIn("发票号码 INV20261200", error)
+        self.assertNotIn("支付记录平台单号", error)
+        Item.objects.filter(pk__in=[item.pk for item in self.tickets]).update(
+            status=Item.STATUS_APPROVED
+        )
+        response = self.client.post(f"/batches/{self.batch.pk}/report/", follow=True)
+        self.assertContains(response, "无法上报")
+        self.assertContains(response, "发票号码 INV20261200")
+        self.batch.refresh_from_db()
+        self.assertIsNone(self.batch.submitted_at)
+
+    def test_group_amount_mismatch_still_warns(self):
+        self.assertEqual(self._group(self.tickets[0], self.tickets[1:]).status_code, 200)
+        Item.objects.filter(pk=self.tickets[0].pk).update(actual_amount=Decimal("600.00"))
+        warnings = check_item(self.tickets[0])
+        self.assertIn("支付与退款附件合计与填写的实付款不一致，请核对", warnings)
+        self.assertNotIn("发票净额与实付金额的差额", "".join(warnings))
+
+    def test_item_outside_group_still_blocked(self):
+        self.assertEqual(self._group(self.tickets[0], self.tickets[1:]).status_code, 200)
+        outsider = self._ticket(9)
+        response = self._approve(outsider)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn(f"支付记录平台单号 {SHARED_ORDER_NO}", response.json()["error"])
+        self.assertTrue(self._repeat_warnings(outsider))
+
+    def test_join_rejects_other_group(self):
+        other_group = Group.objects.create(name="乙组")
+        other_batch = Batch.objects.create(name="乙组批次", group=other_group)
+        outsider = self._ticket(8, batch=other_batch)
+        response = self._group(self.tickets[0], [outsider])
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("同一组", response.json()["error"])
+        self.assertEqual(Item.objects.filter(shared_payment_group__gt="").count(), 0)
+
+    def test_join_rejects_other_payer(self):
+        outsider = self._ticket(8, payer="李四")
+        response = self._group(self.tickets[0], [outsider])
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("同一付款人", response.json()["error"])
+
+    def test_join_rejects_submitted_batch(self):
+        Batch.objects.filter(pk=self.batch.pk).update(submitted_at=timezone.now())
+        response = self._group(self.tickets[0], self.tickets[1:])
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("已上报", response.json()["error"])
+
+    def test_join_rejects_split_group_member(self):
+        split = self.tickets[1]
+        Item.objects.filter(pk=split.pk).update(split_group="split-18")
+        response = self._group(self.tickets[0], [split])
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("拆分组", response.json()["error"])
+
+    def test_group_change_is_audited(self):
+        self.assertEqual(self._group(self.tickets[0], self.tickets[1:]).status_code, 200)
+        for item in self.tickets:
+            log = AuditLog.objects.filter(item_pk=item.pk, action=AuditLog.ACTION_UPDATE).first()
+            self.assertIsNotNone(log)
+            self.assertIn("合付组", dict(log.detail_rows()))
+
+    def test_join_adopts_existing_group(self):
+        self.assertEqual(self._group(self.tickets[0], self.tickets[1:3]).status_code, 200)
+        group = Item.objects.get(pk=self.tickets[0].pk).shared_payment_group
+        sixth = self._ticket(5)
+        self.client.force_login(self.student)
+        panel = self.client.get(f"/items/{sixth.pk}/panel/")
+        self.assertContains(panel, f'name="member" value="{self.tickets[0].pk}"')
+        self.assertEqual(self._group(sixth, [self.tickets[0]]).status_code, 200)
+        for item in [*self.tickets[:3], sixth]:
+            item.refresh_from_db()
+            self.assertEqual(item.shared_payment_group, group)
+        self.assertEqual(Item.objects.filter(shared_payment_group=group).count(), 4)
+
+    def test_join_rejects_members_from_two_groups(self):
+        self.assertEqual(self._group(self.tickets[0], self.tickets[1:3]).status_code, 200)
+        self.assertEqual(self._group(self.tickets[3], self.tickets[4:]).status_code, 200)
+        sixth = self._ticket(5)
+        response = self._group(sixth, [self.tickets[0], self.tickets[3]])
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("分属多个合付组", response.json()["error"])
+        sixth.refresh_from_db()
+        self.assertEqual(sixth.shared_payment_group, "")
+
+    def test_join_rejects_member_of_other_group(self):
+        self.assertEqual(self._group(self.tickets[0], self.tickets[1:3]).status_code, 200)
+        self.assertEqual(self._group(self.tickets[3], self.tickets[4:]).status_code, 200)
+        response = self._group(self.tickets[0], [self.tickets[3]])
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("其他合付组", response.json()["error"])
+
+    def test_leaving_group_restores_duplicate_warning(self):
+        self.assertEqual(self._group(self.tickets[0], self.tickets[1:]).status_code, 200)
+        response = self._group(self.tickets[0], [], action="leave")
+        self.assertEqual(response.status_code, 200)
+        self.tickets[0].refresh_from_db()
+        self.assertEqual(self.tickets[0].shared_payment_group, "")
+        for item in self.tickets[1:]:
+            item.refresh_from_db()
+            self.assertTrue(item.shared_payment_group)
+        self.assertEqual(len(self._repeat_warnings(self.tickets[0])), 1)
+
+    def test_leaving_two_member_group_clears_both(self):
+        self.assertEqual(self._group(self.tickets[0], self.tickets[1:2]).status_code, 200)
+        response = self._group(self.tickets[0], [], action="leave")
+        self.assertEqual(response.status_code, 200)
+        for item in self.tickets[:2]:
+            item.refresh_from_db()
+            self.assertEqual(item.shared_payment_group, "")
+
+    def test_panel_shows_members_and_totals(self):
+        self.assertEqual(self._group(self.tickets[0], self.tickets[1:]).status_code, 200)
+        self.client.force_login(self.staff)
+        response = self.client.get(f"/items/{self.tickets[0].pk}/panel/")
+        self.assertContains(response, "合付组")
+        self.assertContains(response, "组内实付合计 3500.00 元")
+        self.assertContains(response, "付款凭证合计 3500.00 元")
+
+    def test_panel_offers_same_payment_candidates_only(self):
+        outsider = self._ticket(7, order_no="20" + "7" * 26, merchant_no="M-OTHER")
+        self.client.force_login(self.student)
+        response = self.client.get(f"/items/{self.tickets[0].pk}/panel/")
+        self.assertContains(response, f'name="member" value="{self.tickets[1].pk}"')
+        self.assertNotContains(response, f'name="member" value="{outsider.pk}"')
+
+    def test_split_rejected_inside_payment_group(self):
+        self.assertEqual(self._group(self.tickets[0], self.tickets[1:]).status_code, 200)
+        self.client.force_login(self.student)
+        invoice = self.tickets[0].attachments.get(kind=Attachment.KIND_INVOICE)
+        response = self.client.post(
+            f"/items/{self.tickets[0].pk}/split/", {"invoices": [invoice.pk], "title": "新条目"}
+        )
+        self.assertEqual(response.status_code, 403)
+        self.tickets[0].refresh_from_db()
+        self.assertEqual(self.tickets[0].split_group, "")
+        self.assertEqual(Item.objects.count(), len(self.tickets))
+
+
 class AuditLogTests(SubmissionTestCase):
     def test_create_logs_full_snapshot(self):
         item = self._create_item(self.student)

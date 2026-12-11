@@ -226,6 +226,7 @@ class ItemAdmin(admin.ModelAdmin):
         "paid_on",
         "settlement_reason",
         "split_group",
+        "shared_payment_group",
     )
     FROZEN_FIELDS = (
         "title",

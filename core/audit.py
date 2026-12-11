@@ -24,6 +24,7 @@ SNAPSHOT_FIELDS = [
     "settlement_status",
     "paid_on",
     "settlement_reason",
+    "shared_payment_group",
 ]
 FIELD_LABELS = {
     "title": "明细",
@@ -38,6 +39,7 @@ FIELD_LABELS = {
     "settlement_status": "结算状态",
     "paid_on": "到账日期",
     "settlement_reason": "结算原因",
+    "shared_payment_group": "合付组",
 }
 ATTACHMENT_LABELS = {
     "kind": "类型",
@@ -109,6 +111,11 @@ def mark_comment(item, comment):
     item._audit_comment = comment
 
 
+def mark_shared_payment(item, text):
+    """视图在保存前注入合付组的留痕文案，避免逐条保存时从库中读到半成品状态。"""
+    item._audit_shared_payment_text = text
+
+
 def format_attachments(value):
     """把附件快照渲染成一行文本。value 为列表（终值）或字符串（由旧值改为新值的 diff）。"""
     if isinstance(value, str):
@@ -165,8 +172,29 @@ def _snapshot(item):
             value = value.name
         if field in ("owner", "uploaded_by"):
             value = "" if value is None else value.get_full_name() or value.username
+        if field == "shared_payment_group":
+            injected_text = getattr(item, "_audit_shared_payment_text", None)
+            value = (
+                injected_text if injected_text is not None else _shared_payment_text(item, value)
+            )
         data[field] = "" if value is None else str(value)
     return data
+
+
+def _shared_payment_text(item, group):
+    """合付组的留痕文案：列出同组其他条目，不把内部标识写给读者。"""
+    if not group:
+        return ""
+    others = (
+        Item.objects.filter(shared_payment_group=group)
+        .exclude(pk=item.pk)
+        .order_by("pk")
+        .values_list("pk", flat=True)
+    )
+    pks = list(others)
+    if not pks:
+        return ""
+    return "与条目 " + "、".join(f"#{pk}" for pk in pks) + " 共用一笔支付"
 
 
 def _log(item_pk, action, snapshot, item=None, comment=""):
@@ -204,6 +232,7 @@ def _post_save_item(sender, instance, created, **kwargs):
     current = _snapshot(instance)
     comment = getattr(instance, "_audit_comment", "")
     instance.__dict__.pop("_audit_comment", None)
+    instance.__dict__.pop("_audit_shared_payment_text", None)
     if created:
         _log(instance.pk, AuditLog.ACTION_CREATE, current, item=instance, comment=comment)
         return

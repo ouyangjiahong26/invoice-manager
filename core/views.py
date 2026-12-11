@@ -34,6 +34,7 @@ from . import (
     feedback,
     oidc,
     pairing,
+    payment_groups,
     release_notes,
     review,
     settlement,
@@ -997,7 +998,7 @@ def _attachment_context(item):
 
 def _split_context(item, can_edit):
     """侧边栏拆分入口：仅未上报批次、可编辑条目且至少两张发票时出现。"""
-    if not can_edit or item.batch.is_submitted:
+    if not can_edit or item.batch.is_submitted or item.shared_payment_group:
         return {"can_split": False}
     adjustments = {}
     invoices = []
@@ -1020,6 +1021,16 @@ def _split_context(item, can_edit):
         "can_split": len(invoices) >= 2,
         "split_invoices": invoices,
         "categories": Category.objects.all(),
+    }
+
+
+def _shared_payment_context(request, item, can_edit):
+    """侧边栏合付组区：组内条目与合计、可勾选加入的候选条目。"""
+    return {
+        "shared_payment_group": payment_groups.summary(item) if item.shared_payment_group else None,
+        "payment_group_candidates": payment_groups.candidates(item, request.user)
+        if can_edit
+        else [],
     }
 
 
@@ -1143,6 +1154,7 @@ def item_update(request, pk):  # noqa: C901
             "warnings": check_item(item),
             **_panel_settlement_context(request, item),
             **_split_context(item, not item_content_locked(item)),
+            **_shared_payment_context(request, item, not item_content_locked(item)),
             "split_group": splitting.summary(item) if item.split_group else None,
         },
     )
@@ -1171,6 +1183,7 @@ def item_panel(request, pk):
         "warnings": check_item(item),
         **_panel_settlement_context(request, item),
         **_split_context(item, can_edit),
+        **_shared_payment_context(request, item, can_edit),
         "split_group": splitting.summary(item) if item.split_group else None,
     }
     if can_edit:
@@ -1182,6 +1195,36 @@ def item_panel(request, pk):
             submitter=request.user,
         )
     return render(request, "core/item_panel.html", context)
+
+
+@login_required
+@require_POST
+def item_payment_group(request, pk):
+    """合付组增删：把条目与勾选条目标为共用同一笔付款凭证（未上报批次）。"""
+    item = get_object_or_404(Item.objects.select_related("batch__group"), pk=pk)
+    if not can_view_item(request.user, item):
+        raise PermissionDenied("无权查看该条目")
+    if request.POST.get("action") == "leave":
+        error = payment_groups.leave(item, request.user)
+    else:
+        wanted = {
+            pk_value
+            for pk_value in (_pk_value(value) for value in request.POST.getlist("member"))
+            if pk_value is not None and pk_value != item.pk
+        }
+        others = list(
+            Item.objects.select_related("batch__group").filter(pk__in=wanted) if wanted else []
+        )
+        if not others:
+            error = "请勾选与本条共用同一笔付款凭证的条目"
+        elif len(others) != len(wanted):
+            error = "所选条目不存在"
+        else:
+            error = payment_groups.join(item, others, request.user)
+    if error:
+        return JsonResponse({"error": error}, status=400)
+    item.refresh_from_db()
+    return JsonResponse({"ok": True, "warnings": check_item(item)})
 
 
 @login_required
@@ -1671,6 +1714,12 @@ def _reject_split_locked(item):
         raise PermissionDenied("已上报或已归档批次不可拆分")
 
 
+def _reject_shared_payment_split(item):
+    """合付组已按组共享支付，先移出再拆分，避免两种组叠加。"""
+    if item.shared_payment_group:
+        raise PermissionDenied("该条目在合付组中，请先移出合付组再拆分")
+
+
 def _split_invoices(request, item):
     """拆分请求里选中的发票附件。返回 (附件列表, 错误文案)。"""
     pks = []
@@ -1722,11 +1771,13 @@ def item_split(request, pk):  # noqa: C901
     _owned_item(request, item)
     _reject_content_locked(item)
     _reject_split_locked(item)
+    _reject_shared_payment_split(item)
     with transaction.atomic():
         item = settlement.lock_item(item)
         _owned_item(request, item)
         _reject_content_locked(item)
         _reject_split_locked(item)
+        _reject_shared_payment_split(item)
         if not payment_side_present(item):
             return _panel_error(request, MISSING_PAYMENT_SIDE)
         selected, error = _split_invoices(request, item)
