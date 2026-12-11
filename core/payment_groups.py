@@ -23,6 +23,7 @@ MESSAGE_OTHER_PAYER = "只能与同一付款人的条目合付"
 MESSAGE_SPLIT = "拆分组条目已共享支付，不能再加入合付组"
 MESSAGE_OTHER_GROUPING = "所选条目已在其他合付组，请先移出"
 MESSAGE_MULTIPLE_GROUPING = "所选条目分属多个合付组，请分次标记"
+MESSAGE_NO_SHARED_PAYMENT = "与本组其他条目没有相同的支付单号，不能合付"
 
 
 def members(item):
@@ -103,6 +104,9 @@ def join(item, others, actor):
         member_pks = set(
             Item.objects.filter(shared_payment_group=group).values_list("pk", flat=True)
         ) | {entry.pk for entry in locked}
+        error = _shared_payment_error(member_pks)
+        if error:
+            return error
         for entry in locked:
             if entry.shared_payment_group == group:
                 continue
@@ -146,6 +150,23 @@ def _group_text(member_pks, entry_pk):
     if not others:
         return ""
     return "与条目 " + "、".join(f"#{pk}" for pk in others) + " 共用一笔支付"
+
+
+def _shared_payment_error(member_pks):
+    """合付组成立的依据是共享支付：每个成员都要与本组其他成员至少同号一个支付单号。"""
+    numbers = {pk: set() for pk in member_pks}
+    for attachment in Attachment.objects.filter(
+        item_id__in=member_pks, kind=Attachment.KIND_PAYMENT
+    ):
+        numbers[attachment.item_id] |= payment_numbers(attachment)
+    for pk, own in numbers.items():
+        others = set()
+        for other_pk, values in numbers.items():
+            if other_pk != pk:
+                others |= values
+        if not own & others:
+            return f"条目 #{pk} {MESSAGE_NO_SHARED_PAYMENT}"
+    return None
 
 
 def _target_group(item, others):

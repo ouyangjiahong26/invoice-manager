@@ -2627,6 +2627,25 @@ class SharedPaymentGroupTests(SubmissionTestCase):
         self.assertEqual(response.status_code, 400)
         self.assertIn("已上报", response.json()["error"])
 
+    def test_join_rejects_item_without_shared_payment_number(self):
+        other = self._ticket(7, order_no="20" + "7" * 26, merchant_no="M-OTHER")
+        response = self._group(self.tickets[0], [other])
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("没有相同的支付单号", response.json()["error"])
+        self.assertFalse(Item.objects.filter(shared_payment_group__gt="").exists())
+
+    def test_single_member_group_can_leave_from_panel(self):
+        self.assertEqual(self._group(self.tickets[0], self.tickets[1:2]).status_code, 200)
+        # 组员被删除后只剩一条：侧边栏仍显示合付组并给出移出入口
+        Item.objects.filter(pk=self.tickets[1].pk).delete()
+        self.client.force_login(self.student)
+        response = self.client.get(f"/items/{self.tickets[0].pk}/panel/")
+        self.assertContains(response, "合付组")
+        self.assertContains(response, "移出合付组")
+        self.assertEqual(self._group(self.tickets[0], [], action="leave").status_code, 200)
+        self.tickets[0].refresh_from_db()
+        self.assertEqual(self.tickets[0].shared_payment_group, "")
+
     def test_join_rejects_split_group_member(self):
         split = self.tickets[1]
         Item.objects.filter(pk=split.pk).update(split_group="split-18")
