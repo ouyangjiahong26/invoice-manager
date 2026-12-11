@@ -20,6 +20,7 @@ urlpatterns = [
     path("items/<int:pk>/advice/", views.item_advice, name="item_advice"),
     path("items/<int:pk>/review/", views.item_review, name="item_review"),
     path("items/<int:pk>/settlement/", views.item_settlement, name="item_settlement"),
+    path("items/<int:pk>/payment-group/", views.item_payment_group, name="item_payment_group"),
     path("items/<int:pk>/delete/", views.item_delete, name="item_delete"),
     path("items/bulk-delete/", views.item_bulk_delete, name="item_bulk_delete"),
     path("items/bulk-category/", views.item_bulk_category, name="item_bulk_category"),

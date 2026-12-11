@@ -246,6 +246,14 @@ class Item(models.Model):
         db_index=True,
         help_text="同一次拆分的条目共享该标识，金额校验按组汇总",
     )
+    shared_payment_group = models.CharField(
+        "合付组",
+        max_length=36,
+        blank=True,
+        default="",
+        db_index=True,
+        help_text="共用同一笔付款凭证的条目共享该标识，判重与金额核对按组计算",
+    )
 
     created_at = models.DateTimeField("提交时间", auto_now_add=True)
     updated_at = models.DateTimeField("更新时间", auto_now=True)

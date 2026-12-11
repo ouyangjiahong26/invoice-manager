@@ -50,6 +50,42 @@
 </div>
 {% endif %}
 
+{% if shared_payment_group %}
+<div class="panel-section shared-payment-group">
+  <h3>合付组</h3>
+  <p class="helptext">组内条目共用同一笔付款凭证，判重与金额按组合计核对（同一笔支付只计一次）。</p>
+  <table class="panel-fields">
+    {% for member in shared_payment_group.items %}
+    <tr>
+      <th>{% if member.pk == item.pk %}本条{% else %}同组{% endif %}</th>
+      <td>{{ member.title }} · {{ member.category.name }} · 实付 {{ member.actual_amount }} · 发票 {{ member.invoice_amount|default:"—" }} · {{ member.get_status_display }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  <div class="helptext">组内实付合计 {{ shared_payment_group.actual }} 元，付款凭证合计 {{ shared_payment_group.payments|default:"0.00" }} 元。</div>
+  {% if can_edit %}
+  <form class="stack" method="post" action="{% url 'item_payment_group' item.pk %}">
+    {% csrf_token %}
+    <div class="panel-actions"><button type="submit" name="action" value="leave" class="secondary small">移出合付组</button></div>
+  </form>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if can_edit and payment_group_candidates %}
+<div class="panel-section shared-payment-group">
+  <h3>共用同一笔支付</h3>
+  <p class="helptext">同一笔支付为多张发票共同佐证时，勾选这些条目并确认，组内共享的支付单号不再按重复报销拦截。</p>
+  <form class="stack" method="post" action="{% url 'item_payment_group' item.pk %}">
+    {% csrf_token %}
+    {% for candidate in payment_group_candidates %}
+    <label class="checkline"><input type="checkbox" name="member" value="{{ candidate.pk }}"> {{ candidate.title }} · {{ candidate.payer_name }} · 实付 {{ candidate.actual_amount }} · {{ candidate.batch.name }}</label>
+    {% endfor %}
+    <div class="panel-actions"><button type="submit" class="small">标记共用同一笔支付</button></div>
+  </form>
+</div>
+{% endif %}
+
 {% if can_review %}
 <div class="panel-section">
   <h3>审核</h3>

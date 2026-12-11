@@ -79,6 +79,17 @@ def check_item(item, duplicate_hits=None):
         if group_invoice_net is not None:
             net_invoice = group_invoice_net
         net_payments = group_payments
+    elif item.shared_payment_group:
+        # 合付组按组合计核对：同一笔支付的多份截图只计一次金额
+        group_net, group_actual, group_invoice_net, group_payments = shared_payment_group_totals(
+            item
+        )
+        if group_net is not None:
+            net_total = group_net
+            net_actual = group_actual
+        if group_invoice_net is not None:
+            net_invoice = group_invoice_net
+        net_payments = group_payments
     warnings = check_values(
         list(item.attachments.all()),
         item.actual_amount,
@@ -107,12 +118,33 @@ def check_item(item, duplicate_hits=None):
 
 def split_group_totals(item):
     """拆分组的支付净额、实付款合计、发票净额与支付合计。组内无支付侧附件时对应值为 None。"""
+    siblings = Item.objects.filter(split_group=item.split_group).prefetch_related("attachments")
+    return group_totals(siblings)
+
+
+def shared_payment_group_totals(item):
+    """合付组的支付净额、实付款合计、发票净额与支付合计。
+
+    组内条目各存一份同一笔支付的凭证时，金额按单号去重只计一次（ADR-0056）。
+    """
+    members = Item.objects.filter(shared_payment_group=item.shared_payment_group).prefetch_related(
+        "attachments"
+    )
+    return group_totals(members, dedupe_payments=True)
+
+
+def group_totals(items, *, dedupe_payments=False):
+    """一组条目的支付净额、实付款合计、发票净额与支付合计。组内无支付侧附件时对应值为 None。
+
+    dedupe_payments 为真时按单号认定同一笔支付：多个条目各挂一份同一笔支付的截图，
+    金额只计一次。没有单号的付款凭证按各自的附件记录计算。
+    """
     net = None
     total = Decimal("0.00")
     invoice_net_total = None
     payments_total = None
-    siblings = Item.objects.filter(split_group=item.split_group).prefetch_related("attachments")
-    for sibling in siblings:
+    seen_payment_numbers = set()
+    for sibling in items:
         total += sibling.actual_amount
         attachments = list(sibling.attachments.all())
         discount, deduction = adjustment_totals(attachments)
@@ -132,11 +164,26 @@ def split_group_totals(item):
                 continue
             signed = attachment.amount
             if attachment.kind in Attachment.PAYMENT_SIDE_KINDS:
+                numbers = payment_numbers(attachment)
+                if dedupe_payments and numbers and numbers & seen_payment_numbers:
+                    # 同一笔支付被组内另一条目也挂了一份，金额不重复计
+                    continue
+                seen_payment_numbers |= numbers
                 payments_total = (payments_total or Decimal("0")) + attachment.amount
             else:
                 signed = -signed
             net = (net or Decimal("0")) + signed
     return net, total, invoice_net_total, payments_total
+
+
+def payment_numbers(attachment):
+    """付款凭证用于认定同一笔支付的单号集合：{(字段, 单号)}。"""
+    numbers = set()
+    for field in ("order_no", "merchant_no"):
+        value = (getattr(attachment, field, "") or "").strip()
+        if value:
+            numbers.add((field, value))
+    return numbers
 
 
 def payment_side_present(item, *, exclude_pk=None, extra=()):
@@ -263,11 +310,14 @@ def duplicate_number_hits_for(items):
     for row in _number_rows(values):
         rows_by_item.setdefault(row["item_id"], []).append(row)
     hits_by_pk = {pk: [] for pk in keys_by_pk}
+    groups_by_pk = {item.pk: item.shared_payment_group for item in items}
     for other_pk in sorted(rows_by_item):
         for subject_pk, own in keys_by_pk.items():
             if subject_pk == other_pk:
                 continue
-            hits_by_pk[subject_pk].extend(_hits_against(own, other_pk, rows_by_item[other_pk]))
+            hits_by_pk[subject_pk].extend(
+                _hits_against(own, other_pk, rows_by_item[other_pk], groups_by_pk[subject_pk])
+            )
     return hits_by_pk
 
 
@@ -290,8 +340,9 @@ def duplicate_number_hits_with(item, attachments):
             continue
         rows_by_item.setdefault(row["item_id"], []).append(row)
     hits = []
+    subject_group = item.shared_payment_group if item is not None else ""
     for other_pk in sorted(rows_by_item):
-        hits.extend(_hits_against(keys, other_pk, rows_by_item[other_pk]))
+        hits.extend(_hits_against(keys, other_pk, rows_by_item[other_pk], subject_group))
     return hits
 
 
@@ -327,6 +378,7 @@ def _number_rows(values):
             "item__batch__name",
             "item__batch__group_id",
             "item__batch__group__name",
+            "item__shared_payment_group",
             "kind",
             "order_no",
             "merchant_no",
@@ -335,12 +387,21 @@ def _number_rows(values):
     )
 
 
-def _hits_against(own_keys, other_pk, other_rows):
-    """own_keys 与一个对方条目附件的单号交集证据，按 (类型, 字段, 单号) 排序。"""
+def _hits_against(own_keys, other_pk, other_rows, subject_group=""):
+    """own_keys 与一个对方条目附件的单号交集证据，按 (类型, 字段, 单号) 排序。
+
+    对方与本条目在同一合付组时，组内共享的支付记录单号不算重复，发票号码照常比对。
+    """
     other_keys = set()
     for row in other_rows:
         other_keys |= _number_triples(row["kind"], row)
     head = other_rows[0]
+    if subject_group and head["item__shared_payment_group"] == subject_group:
+        other_keys = {
+            (kind, field, value)
+            for kind, field, value in other_keys
+            if kind != Attachment.KIND_PAYMENT
+        }
     return [
         {
             "item_id": other_pk,
