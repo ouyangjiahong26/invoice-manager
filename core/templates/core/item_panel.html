@@ -212,6 +212,13 @@
     </div>
 
     <div class="attach-block">
+      <h4>私对公转账凭证（可多张）</h4>
+      <input type="file" id="panel-upload-personal_transfer" name="personal_transfers" data-kind="personal_transfer" multiple
+             accept=".jpg,.jpeg,.png,.pdf">
+      <div class="attach-grid" id="panel-cards-personal_transfer"></div>
+    </div>
+
+    <div class="attach-block">
       <h4>退款记录（可多笔）</h4>
       <input type="file" id="panel-upload-refund" name="refunds" data-kind="refund" multiple
              accept=".jpg,.jpeg,.png,.pdf">
@@ -381,7 +388,7 @@
                       {% for value, label in attachment_kinds %}<option value="{{ value }}" {% if row.kind == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
                     </select>
                   </label>
-                  <label data-attach-field="invoice,payment,transfer,refund,order,support" {% if kind == 'item' %}hidden{% endif %}>金额
+                  <label data-attach-field="invoice,payment,transfer,personal_transfer,refund,order,support" {% if kind == 'item' %}hidden{% endif %}>金额
                     <input type="number" step="0.01" name="amount" data-role="amount"
                            value="{{ row.amount|default_if_none:'' }}">
                   </label>

@@ -69,7 +69,7 @@ def submit(batch, actor):
         missing_payment = _missing_payment_sides(items)
         if missing_payment:
             raise BatchStateError(
-                "批次内有条目缺少支付记录或对公转账凭证，无法上报：" + "；".join(missing_payment)
+                "批次内有条目缺少付款凭证，无法上报：" + "；".join(missing_payment)
             )
         duplicates = duplicate_lines(items, actor)
         if duplicates:

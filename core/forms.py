@@ -2,7 +2,7 @@ from django import forms
 from django.contrib.auth.models import Group, User
 from django.db.models import Q
 
-from .attachments import category_help_text
+from .attachments import category_help_text, transfer_amount_error
 from .models import FRICTION_CHOICES, Attachment, Feedback, Item
 
 
@@ -223,8 +223,8 @@ class AttachmentForm(forms.ModelForm):
         else:
             if self.instance.pk and self.instance.kind in Attachment.ADJUSTMENT_KINDS:
                 self.add_error("kind", "文件类附件与调整记录不能互相转换，请删除后重新添加")
-            if kind == Attachment.KIND_TRANSFER and cleaned.get("amount") is None:
-                self.add_error("amount", "请填写转账金额")
+            if kind in Attachment.TRANSFER_KINDS and cleaned.get("amount") is None:
+                self.add_error("amount", transfer_amount_error(kind))
             cleaned["note"] = ""
             cleaned["invoice"] = None
         return cleaned
@@ -250,8 +250,8 @@ class AttachmentForm(forms.ModelForm):
             else:
                 ocr.pop("items_summary", None)
             attachment.ocr_data = ocr or None
-        elif attachment.kind == Attachment.KIND_TRANSFER:
-            # 对公转账凭证没有平台单号、商户单号与发票号码
+        elif attachment.kind in Attachment.TRANSFER_KINDS:
+            # 转账凭证没有平台单号、商户单号与发票号码
             attachment.order_no = ""
             attachment.merchant_no = ""
             attachment.invoice_no = ""

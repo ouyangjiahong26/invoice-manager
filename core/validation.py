@@ -15,7 +15,7 @@ from django.db.models import Q
 from django.db.models.functions import Trim
 
 from .access import can_view_item, item_content_locked
-from .attachments import adjustment_totals, invoice_net
+from .attachments import adjustment_totals, invoice_net, missing_transfer_amount_errors
 from .models import Attachment, Item
 
 # 截图 RGB 均值低于该阈值视为疑似深色模式
@@ -30,7 +30,7 @@ PLATFORM_ORDER_NO_RE = re.compile(
 )
 IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png")
 AMOUNT_TOLERANCE = Decimal("0.005")
-MISSING_PAYMENT_SIDE = "缺少支付记录或对公转账凭证"
+MISSING_PAYMENT_SIDE = "缺少付款凭证"
 
 # 明细文案标准：不超过 40 字，多条目用顿号连接，最多时概括为“等 N 件”，
 # 去掉发票 OCR 带的 *品类* 前缀。AI 建议与导入兜底共用这一套清理。
@@ -117,7 +117,7 @@ def check_item(item, duplicate_hits=None):
 
 
 def split_group_totals(item):
-    """拆分组的支付净额、实付款合计、发票净额与支付合计。组内无支付侧附件时对应值为 None。"""
+    """拆分组的支付净额、实付款合计、发票净额与支付合计。组内无付款凭证附件时对应值为 None。"""
     siblings = Item.objects.filter(split_group=item.split_group).prefetch_related("attachments")
     return group_totals(siblings)
 
@@ -134,7 +134,7 @@ def shared_payment_group_totals(item):
 
 
 def group_totals(items, *, dedupe_payments=False):
-    """一组条目的支付净额、实付款合计、发票净额与支付合计。组内无支付侧附件时对应值为 None。
+    """一组条目的支付净额、实付款合计、发票净额与支付合计。组内无付款凭证附件时对应值为 None。
 
     dedupe_payments 为真时按单号认定同一笔支付：多个条目各挂一份同一笔支付的截图，
     金额只计一次。没有单号的付款凭证按各自的附件记录计算。
@@ -187,7 +187,7 @@ def payment_numbers(attachment):
 
 
 def payment_side_present(item, *, exclude_pk=None, extra=()):
-    """条目或拆分组是否还有支付侧附件。
+    """条目或拆分组是否还有付款凭证附件。
 
     exclude_pk 排除即将删除或改类型的附件，extra 为尚未落库的新附件。
     """
@@ -208,7 +208,7 @@ def payment_side_present(item, *, exclude_pk=None, extra=()):
 
 
 def missing_payment_side(item):
-    """条目或所属拆分组是否没有任何支付侧附件（支付记录或对公转账凭证）。"""
+    """条目或所属拆分组是否没有任何付款凭证附件（支付记录或转账凭证）。"""
     return not payment_side_present(item)
 
 
@@ -612,12 +612,10 @@ def _has_file(attachment):
 
 
 def _transfer_amount_issues(drafts):
-    """对公转账凭证必须有金额，预览阶段查出缺金额的草稿。"""
+    """转账凭证必须有金额，预览阶段按类型查出缺金额的草稿。"""
     if drafts is None:
         return []
-    if any(draft.kind == Attachment.KIND_TRANSFER and draft.amount is None for draft in drafts):
-        return ["对公转账凭证缺少金额"]
-    return []
+    return missing_transfer_amount_errors(drafts)
 
 
 def batch_group_issues(
@@ -632,8 +630,8 @@ def batch_group_issues(
     """批量提交单组的待补事项，与 batch_submit 的拒绝条件同源。空列表表示可提交。
 
     kinds 为组内附件类型（可含未知值），actual_amount 为解析后的实付金额（缺省 None）。
-    支付记录与对公转账凭证同属支付侧，组内至少要有一种。drafts 传入附件草稿时，
-    额外检查对公转账凭证是否填了金额，预览阶段即可提示。
+    支付记录与转账凭证同属付款凭证，组内至少要有一种。drafts 传入附件草稿时，
+    额外检查转账凭证是否填了金额，预览阶段即可提示。
     """
     if not kinds:
         return ["缺少文件"]
@@ -663,7 +661,7 @@ def batch_group_state(kinds, attachments, invoice_amount=None, actual_amount=Non
     """批量预览组的对账结论：(state key, 不一致的侧)。
 
     state 取 no_invoice / solo / mismatch / ok。sides 仅在 mismatch 时非空，元素取
-    invoice（填写的发票金额与发票附件合计不符）、payment（填写的实付款与支付侧减退款
+    invoice（填写的发票金额与发票附件合计不符）、payment（填写的实付款与付款凭证减退款
     合计不符）、pair（发票金额与实付款不符，支付合计已与发票金额相符时视为退款解释，
     不算不符），按此顺序排列。
 

@@ -56,7 +56,7 @@ def group_by_category(items):
 
 
 def group_payments(item):
-    """拆分组内的全部支付侧附件，供共享支付侧的条目导出与标注。"""
+    """拆分组内的全部付款凭证附件，供共享付款凭证的条目导出与标注。"""
     if not item.split_group:
         return []
     return list(
@@ -67,7 +67,7 @@ def group_payments(item):
 
 
 def split_payments(item):
-    """条目自己的支付侧附件；拆分组另一条目持有时取组内支付侧附件（共享）。"""
+    """条目自己的付款凭证附件；拆分组另一条目持有时取组内付款凭证附件（共享）。"""
     payments = [a for a in item.attachments.all() if a.kind in Attachment.PAYMENT_SIDE_KINDS]
     if payments or not item.split_group:
         return payments

@@ -273,7 +273,7 @@ class AttachmentSubmissionTests(SubmissionTestCase):
         data["new_invoice_1_amount"] = "80.70"
         data["new_payment_0_amount"] = "148.40"
         data["new_payment_0_order_no"] = ALIPAY_ORDER_NO
-        data["new_invoice_0_ocr"] = '{"buyer_name": "清华大学"}'
+        data["new_invoice_0_ocr"] = '{"buyer_name": "示例大学"}'
         response = self.client.post("/items/new/", data)
         self.assertRedirects(response, "/")
 
@@ -282,7 +282,7 @@ class AttachmentSubmissionTests(SubmissionTestCase):
         self.assertEqual(item.attachments.filter(kind=Attachment.KIND_INVOICE).count(), 2)
         first = item.attachments.filter(kind=Attachment.KIND_INVOICE).order_by("id").first()
         self.assertEqual(str(first.amount), "67.70")
-        self.assertEqual(first.ocr_data, {"buyer_name": "清华大学"})
+        self.assertEqual(first.ocr_data, {"buyer_name": "示例大学"})
         self.assertEqual(
             item.attachments.get(kind=Attachment.KIND_PAYMENT).order_no, ALIPAY_ORDER_NO
         )
@@ -340,7 +340,7 @@ class AttachmentSubmissionTests(SubmissionTestCase):
         data["new_invoice_0_amount"] = "100.00"
         response = self.client.post("/items/new/", data)
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "缺少支付记录或对公转账凭证")
+        self.assertContains(response, "缺少付款凭证")
         self.assertFalse(Item.objects.exists())
 
     def test_create_accepts_transfer_as_payment_side(self):
@@ -369,7 +369,7 @@ class AttachmentSubmissionTests(SubmissionTestCase):
         data["new_invoice_0_amount"] = "100.00"
         response = self.client.post("/items/new/", data)
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "请填写转账金额")
+        self.assertContains(response, "对公转账凭证缺少金额")
         self.assertFalse(Item.objects.exists())
 
     def test_attachment_update_transfer_requires_amount(self):
@@ -387,7 +387,7 @@ class AttachmentSubmissionTests(SubmissionTestCase):
             headers={"x-requested-with": "fetch"},
         )
         self.assertEqual(response.status_code, 400)
-        self.assertIn("请填写转账金额", response.json()["error"])
+        self.assertIn("对公转账凭证缺少金额", response.json()["error"])
 
     def test_attachment_delete_rejects_last_payment_side(self):
         item = self._create_item(self.student)
@@ -398,7 +398,7 @@ class AttachmentSubmissionTests(SubmissionTestCase):
             headers={"x-requested-with": "fetch"},
         )
         self.assertEqual(response.status_code, 400)
-        self.assertIn("缺少支付记录或对公转账凭证", response.json()["error"])
+        self.assertIn("缺少付款凭证", response.json()["error"])
         self.assertTrue(Attachment.objects.filter(pk=payment.pk).exists())
 
     def test_attachment_update_rejects_changing_last_payment_side(self):
@@ -411,7 +411,7 @@ class AttachmentSubmissionTests(SubmissionTestCase):
             headers={"x-requested-with": "fetch"},
         )
         self.assertEqual(response.status_code, 400)
-        self.assertIn("缺少支付记录或对公转账凭证", response.json()["error"])
+        self.assertIn("缺少付款凭证", response.json()["error"])
         payment.refresh_from_db()
         self.assertEqual(payment.kind, Attachment.KIND_PAYMENT)
 
@@ -485,7 +485,7 @@ class AttachmentSubmissionTests(SubmissionTestCase):
 
     def test_attachment_update_can_switch_to_item_with_summary(self):
         item = self._create_item(self.student)
-        # 保留一份支付侧附件，切换另一份的类型时才不会被缺付款凭证闸口拒绝
+        # 保留一份付款凭证附件，切换另一份的类型时才不会被缺付款凭证闸口拒绝
         Attachment.objects.create(
             item=item,
             kind=Attachment.KIND_TRANSFER,
@@ -818,7 +818,7 @@ class AmountBackfillTests(SubmissionTestCase):
         item = self._legacy_invoice_only_item()
         response = self._panel_edit(item, title="改标题")
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "缺少支付记录或对公转账凭证")
+        self.assertContains(response, "缺少付款凭证")
         item.refresh_from_db()
         self.assertEqual(item.title, "硬盘")
 
@@ -977,7 +977,7 @@ class AmountBackfillTests(SubmissionTestCase):
             headers={"x-requested-with": "fetch"},
         )
         self.assertEqual(response.status_code, 400)
-        self.assertIn("缺少支付记录或对公转账凭证", response.json()["error"])
+        self.assertIn("缺少付款凭证", response.json()["error"])
         item.refresh_from_db()
         self.assertEqual(str(item.actual_amount), "10.00")
         self.assertTrue(Attachment.objects.filter(pk=payment.pk).exists())
@@ -1661,20 +1661,20 @@ class NormalizeItemTitleTests(SimpleTestCase):
     def test_transport_route_with_date_stays_one_segment(self):
         """交通明细“出发地到目的地 日期”不能被拆成多段用顿号连接。"""
         self.assertEqual(
-            normalize_item_title("一号院区到长沙黄花机场 2026-11-16"),
-            "一号院区到长沙黄花机场 2026-11-16",
+            normalize_item_title("校本部到云岭机场 2026-11-16"),
+            "校本部到云岭机场 2026-11-16",
         )
         self.assertEqual(
-            normalize_item_title("*交通运输服务*长沙黄花机场到北京大兴机场，2026-11-16"),
-            "长沙黄花机场到北京大兴机场 2026-11-16",
+            normalize_item_title("*交通运输服务*云岭机场到北原机场，2026-11-16"),
+            "云岭机场到北原机场 2026-11-16",
         )
         self.assertEqual(
-            normalize_item_title("长沙南站到北京西站，2026/11/16"),
-            "长沙南站到北京西站 2026-11-16",
+            normalize_item_title("云岭南站到北原西站，2026/11/16"),
+            "云岭南站到北原西站 2026-11-16",
         )
         self.assertEqual(
-            normalize_item_title("长沙南站到北京西站 2026.11.16"),
-            "长沙南站到北京西站 2026-11-16",
+            normalize_item_title("云岭南站到北原西站 2026.11.16"),
+            "云岭南站到北原西站 2026-11-16",
         )
 
 
@@ -1758,7 +1758,7 @@ class CheckItemTests(SubmissionTestCase):
         Attachment.objects.create(
             item=item, kind=Attachment.KIND_INVOICE, file="attachments/i.png", amount="100.00"
         )
-        self.assertIn("缺少支付记录或对公转账凭证", check_item(item))
+        self.assertIn("缺少付款凭证", check_item(item))
 
     def test_title_warning_hidden_for_frozen_item(self):
         """上报后的条目明细冻结，不再提示改写；财务退回解锁后重新提示。"""
@@ -1815,7 +1815,7 @@ class CheckItemTests(SubmissionTestCase):
             amount="50.00",
             order_no="bad",
             invoice_no="BAD",
-            ocr_data={"buyer_name": "北京大学", "buyer_id": "WRONG", "items_summary": "硬盘实物"},
+            ocr_data={"buyer_name": "云岭学院", "buyer_id": "WRONG", "items_summary": "硬盘实物"},
         )
         self.assertEqual(check_item(item), [])
 
@@ -1838,7 +1838,7 @@ class CheckItemTests(SubmissionTestCase):
         self.assertIn("发票附件金额合计与填写的发票金额不一致，请核对", warnings)
 
     def test_transfer_counts_as_payment_side(self):
-        """对公转账凭证按支付侧参与实付款核对，不触发缺付款凭证警告。"""
+        """对公转账凭证按付款凭证参与实付款核对，不触发缺付款凭证警告。"""
         item = self._item(actual_amount="100.00", invoice_amount="100.00")
         Attachment.objects.create(
             item=item, kind=Attachment.KIND_INVOICE, file="attachments/i.png", amount="100.00"
@@ -1848,10 +1848,10 @@ class CheckItemTests(SubmissionTestCase):
         )
         warnings = check_item(item)
         self.assertIn("支付与退款附件合计与填写的实付款不一致，请核对", warnings)
-        self.assertNotIn("缺少支付记录或对公转账凭证", warnings)
+        self.assertNotIn("缺少付款凭证", warnings)
         self.assertNotIn("平台单号格式不符", "".join(warnings))
 
-    @override_settings(EXPECTED_INVOICE_TITLE="清华大学", EXPECTED_INVOICE_TAX_ID="12345678")
+    @override_settings(EXPECTED_INVOICE_TITLE="示例大学", EXPECTED_INVOICE_TAX_ID="12345678")
     def test_invoice_buyer_checked_against_expected(self):
         item = self._item()
         Attachment.objects.create(
@@ -1859,13 +1859,13 @@ class CheckItemTests(SubmissionTestCase):
             kind=Attachment.KIND_INVOICE,
             file="attachments/i.png",
             amount="100.00",
-            ocr_data={"buyer_name": "北京大学", "buyer_id": "12345678"},
+            ocr_data={"buyer_name": "云岭学院", "buyer_id": "12345678"},
         )
         warnings = check_item(item)
         self.assertIn("发票抬头与要求不符", warnings)
         self.assertNotIn("发票税号与要求不符", warnings)
 
-    @override_settings(EXPECTED_INVOICE_TITLE="清华大学", EXPECTED_INVOICE_TAX_ID="12345678")
+    @override_settings(EXPECTED_INVOICE_TITLE="示例大学", EXPECTED_INVOICE_TAX_ID="12345678")
     def test_missing_ocr_data_skips_buyer_checks(self):
         item = self._item()
         Attachment.objects.create(
@@ -1873,6 +1873,238 @@ class CheckItemTests(SubmissionTestCase):
         )
         self.assertNotIn("发票抬头与要求不符", check_item(item))
         self.assertNotIn("发票税号与要求不符", check_item(item))
+
+
+@override_settings(EXPECTED_INVOICE_TITLE="", EXPECTED_INVOICE_TAX_ID="")
+class PersonalTransferTests(SubmissionTestCase):
+    """私对公转账凭证：第三类付款凭证的金额口径、闸口、命名与导出。"""
+
+    BANK_SERIAL = "3105871234567890123"
+
+    def _item(self, **kwargs):
+        data = {
+            "owner": self.student,
+            "uploaded_by": self.student,
+            "payer_name": "张三",
+            "batch": self.batch,
+            "category": self.category,
+            "title": "竞赛报名费",
+            "actual_amount": Decimal("800.00"),
+            "invoice_amount": Decimal("800.00"),
+            "position": Item.next_position(),
+        }
+        data.update(kwargs)
+        return Item.objects.create(**data)
+
+    def _attachment(self, item, kind, amount="800.00", order_no="", invoice_no=""):
+        return Attachment.objects.create(
+            item=item,
+            kind=kind,
+            file="attachments/a.png",
+            amount=None if amount is None else Decimal(amount),
+            order_no=order_no,
+            invoice_no=invoice_no,
+        )
+
+    def test_personal_transfer_without_platform_number_has_no_warning(self):
+        """私对公转账凭证没有平台单号，不触发平台单号格式告警。"""
+        item = self._item()
+        self._attachment(item, Attachment.KIND_INVOICE, "800.00", invoice_no="INV-800")
+        self._attachment(item, Attachment.KIND_PERSONAL_TRANSFER, "800.00")
+        self.assertEqual(check_item(item), [])
+
+    def test_payment_with_bank_serial_still_warns(self):
+        """支付记录的平台单号格式要求不变：银行流水号仍告警。"""
+        item = self._item()
+        self._attachment(item, Attachment.KIND_INVOICE, "800.00", invoice_no="INV-800")
+        self._attachment(item, Attachment.KIND_PAYMENT, "800.00", order_no=self.BANK_SERIAL)
+        self.assertIn("平台单号格式不符", "".join(check_item(item)))
+
+    def test_missing_payment_warning_uses_umbrella_term(self):
+        item = self._item()
+        self._attachment(item, Attachment.KIND_INVOICE, "800.00", invoice_no="INV-800")
+        self.assertIn("缺少付款凭证", check_item(item))
+
+    def test_personal_transfer_amount_counts_toward_actual_amount(self):
+        """私对公转账凭证的金额计入付款凭证合计，与对公转账凭证同口径。"""
+        item = self._item(actual_amount=Decimal("700.00"))
+        self._attachment(item, Attachment.KIND_INVOICE, "800.00", invoice_no="INV-800")
+        self._attachment(item, Attachment.KIND_PERSONAL_TRANSFER, "700.00")
+        self.assertNotIn("支付与退款附件合计与填写的实付款不一致，请核对", check_item(item))
+
+    def test_review_gate_accepts_personal_transfer(self):
+        item = self._item()
+        self._attachment(item, Attachment.KIND_INVOICE, "800.00", invoice_no="INV-800")
+        self.client.force_login(self.staff)
+        response = self.client.post(
+            f"/items/{item.pk}/review/", {"status": "approved", "comment": "通过"}
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("缺少付款凭证", response.json()["error"])
+        self._attachment(item, Attachment.KIND_PERSONAL_TRANSFER, "800.00")
+        response = self.client.post(
+            f"/items/{item.pk}/review/", {"status": "approved", "comment": "通过"}
+        )
+        self.assertEqual(response.status_code, 200)
+        item.refresh_from_db()
+        self.assertEqual(item.status, Item.STATUS_APPROVED)
+
+    def test_report_gate_accepts_personal_transfer(self):
+        item = self._item(status=Item.STATUS_APPROVED)
+        self._attachment(item, Attachment.KIND_INVOICE, "800.00", invoice_no="INV-800")
+        self._attachment(item, Attachment.KIND_PERSONAL_TRANSFER, "800.00")
+        self.client.force_login(self.staff)
+        self.client.post(f"/batches/{self.batch.pk}/report/")
+        self.batch.refresh_from_db()
+        self.assertIsNotNone(self.batch.submitted_at)
+
+    def test_panel_creates_personal_transfer_and_drops_numbers(self):
+        self.client.force_login(self.student)
+        data = _item_data(
+            category=self.category.pk,
+            actual_amount="800.00",
+            invoice_amount="800.00",
+            payments=[],
+            personal_transfers=[_png_upload("personal-transfer.png")],
+        )
+        data["new_invoice_0_amount"] = "800.00"
+        data["new_personal_transfer_0_amount"] = "800.00"
+        data["new_personal_transfer_0_order_no"] = self.BANK_SERIAL
+        data["new_personal_transfer_0_invoice_no"] = "INV-X"
+        response = self.client.post("/items/new/", data)
+        self.assertRedirects(response, "/")
+        item = Item.objects.latest("id")
+        attachment = item.attachments.get(kind=Attachment.KIND_PERSONAL_TRANSFER)
+        self.assertEqual(str(attachment.amount), "800.00")
+        self.assertEqual(attachment.order_no, "")
+        self.assertEqual(attachment.merchant_no, "")
+        self.assertEqual(attachment.invoice_no, "")
+        self.assertEqual(str(item.actual_amount), "800.00")
+
+    def test_panel_rejects_personal_transfer_without_amount(self):
+        self.client.force_login(self.student)
+        data = _item_data(
+            category=self.category.pk,
+            payments=[],
+            personal_transfers=[_png_upload("personal-transfer.png")],
+        )
+        data["new_invoice_0_amount"] = "800.00"
+        response = self.client.post("/items/new/", data)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "私对公转账凭证缺少金额")
+        self.assertFalse(Item.objects.exists())
+
+    def test_batch_group_check_accepts_personal_transfer(self):
+        self.client.force_login(self.student)
+        response = self.client.post(
+            "/items/batch/check/",
+            json.dumps(
+                {
+                    "groups": [
+                        {
+                            "title": "竞赛报名费",
+                            "category": self.category.pk,
+                            "payer_name": "张三",
+                            "actual_amount": "800.00",
+                            "invoice_amount": "800.00",
+                            "files": [
+                                {"kind": "invoice", "amount": "800.00"},
+                                {"kind": "personal_transfer", "amount": "800.00"},
+                            ],
+                        }
+                    ]
+                }
+            ),
+            content_type="application/json",
+        )
+        result = response.json()["groups"][0]
+        self.assertEqual(result["issues"], [])
+        self.assertEqual(result["state"], "ok")
+
+    def test_batch_group_check_flags_personal_transfer_missing_amount(self):
+        self.client.force_login(self.student)
+        response = self.client.post(
+            "/items/batch/check/",
+            json.dumps(
+                {
+                    "groups": [
+                        {
+                            "title": "私对公转账缺金额",
+                            "category": self.category.pk,
+                            "payer_name": "张三",
+                            "actual_amount": "10.00",
+                            "invoice_amount": "10.00",
+                            "files": [
+                                {"kind": "invoice", "amount": "10.00"},
+                                {"kind": "personal_transfer"},
+                            ],
+                        }
+                    ]
+                }
+            ),
+            content_type="application/json",
+        )
+        result = response.json()["groups"][0]
+        self.assertIn("私对公转账凭证缺少金额", "".join(result["issues"]))
+
+    def test_batch_submit_creates_item_with_personal_transfer(self):
+        session_id, file_ids = self._stage(
+            [_png_upload("invoice.png"), _png_upload("personal-transfer.png")]
+        )
+        self.client.force_login(self.student)
+        response = self.client.post(
+            "/items/batch/submit/",
+            json.dumps(
+                {
+                    "session_id": session_id,
+                    "batch": self.batch.pk,
+                    "groups": [
+                        {
+                            "title": "竞赛报名费",
+                            "category": self.category.pk,
+                            "payer_name": "张三",
+                            "actual_amount": "800.00",
+                            "invoice_amount": "800.00",
+                            "files": [
+                                {"file_id": file_ids[0], "kind": "invoice", "amount": "800.00"},
+                                {
+                                    "file_id": file_ids[1],
+                                    "kind": "personal_transfer",
+                                    "amount": "800.00",
+                                    "order_no": self.BANK_SERIAL,
+                                },
+                            ],
+                        }
+                    ],
+                }
+            ),
+            content_type="application/json",
+        )
+        self.assertRedirects(response, "/")
+        item = Item.objects.get()
+        attachment = item.attachments.get(kind=Attachment.KIND_PERSONAL_TRANSFER)
+        self.assertEqual(str(attachment.amount), "800.00")
+        self.assertEqual(attachment.order_no, "")
+        self.assertEqual(str(item.actual_amount), "800.00")
+
+    def test_export_zip_labels_personal_transfer(self):
+        item = self._item(status=Item.STATUS_APPROVED)
+        invoice = self._attachment(item, Attachment.KIND_INVOICE, "800.00", invoice_no="INV-800")
+        invoice.file.save("invoice.png", ContentFile(PNG_1X1), save=True)
+        transfer = self._attachment(item, Attachment.KIND_PERSONAL_TRANSFER, "800.00")
+        transfer.file.save("personal-transfer.png", ContentFile(PNG_1X1), save=True)
+        self.client.force_login(self.staff)
+        response = self.client.get("/export/zip/", {"batch": self.batch.pk})
+        names = zipfile.ZipFile(BytesIO(_response_bytes(response))).namelist()
+        self.assertTrue(any("_私对公转账凭证_1." in name for name in names), names)
+        self.assertFalse(any("_对公转账凭证_" in name for name in names), names)
+
+    def test_panel_shows_personal_transfer_section(self):
+        item = self._create_item(self.student)
+        self.client.force_login(self.student)
+        response = self.client.get(f"/items/{item.pk}/panel/")
+        self.assertContains(response, 'id="panel-upload-personal_transfer"')
+        self.assertContains(response, "私对公转账凭证（可多张）")
 
 
 @override_settings(EXPECTED_INVOICE_TITLE="", EXPECTED_INVOICE_TAX_ID="")
@@ -1909,7 +2141,7 @@ class CrossItemDuplicateTests(SubmissionTestCase):
         return item
 
     def _approve(self, item):
-        # 判重用例只关心单号，补一份无单号的支付侧附件，避免被缺付款凭证闸口先拦下
+        # 判重用例只关心单号，补一份无单号的付款凭证附件，避免被缺付款凭证闸口先拦下
         self._ensure_payment_side(item)
         self.client.force_login(self.staff)
         return self.client.post(
@@ -2146,7 +2378,7 @@ class CrossItemDuplicateTests(SubmissionTestCase):
         self._attachment(item, kind=Attachment.KIND_INVOICE, invoice_no="INV-REPORT")
         self.client.force_login(self.staff)
         response = self.client.post(f"/batches/{self.batch.pk}/report/", follow=True)
-        self.assertContains(response, "缺少支付记录或对公转账凭证")
+        self.assertContains(response, "缺少付款凭证")
         self.assertContains(response, f"条目 #{item.pk}（李四）")
         self.batch.refresh_from_db()
         self.assertIsNone(self.batch.submitted_at)
@@ -2520,7 +2752,7 @@ class SharedPaymentGroupTests(SubmissionTestCase):
             payer_name=payer,
             batch=batch or self.batch,
             category=self.category,
-            title=f"北京西到长沙南 2026-12-0{index + 1}",
+            title=f"北原西到云岭南 2026-12-0{index + 1}",
             actual_amount=Decimal(actual),
             invoice_amount=Decimal("700.00"),
             position=Item.next_position(),
@@ -3055,7 +3287,7 @@ class AuditLogTests(SubmissionTestCase):
             ),
         )
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "缺少支付记录或对公转账凭证")
+        self.assertContains(response, "缺少付款凭证")
         item.refresh_from_db()
         self.assertEqual(item.status, Item.STATUS_PENDING)
 
@@ -3214,7 +3446,7 @@ class ItemDetailTests(SubmissionTestCase):
         )
         self.client.force_login(self.staff)
         response = self.client.get(f"/items/{item.pk}/panel/")
-        self.assertContains(response, "缺少支付记录或对公转账凭证")
+        self.assertContains(response, "缺少付款凭证")
 
     def test_panel_renders_images_and_groups(self):
         item = self._create_item(self.student)
@@ -3229,16 +3461,26 @@ class ItemDetailTests(SubmissionTestCase):
         self.assertNotContains(response, "退款记录</h4>")
 
     def test_panel_upload_sections_are_flat(self):
-        """七类附件入口同时可见，不靠折叠开关。"""
+        """八类附件入口同时可见，不靠折叠开关。"""
         item = self._create_item(self.student)
         self.client.force_login(self.student)
         response = self.client.get(f"/items/{item.pk}/panel/")
         self.assertNotContains(response, "点击展开")
         self.assertNotContains(response, "<details")
-        for kind in ("invoice", "payment", "transfer", "refund", "order", "support", "item"):
+        for kind in (
+            "invoice",
+            "payment",
+            "transfer",
+            "personal_transfer",
+            "refund",
+            "order",
+            "support",
+            "item",
+        ):
             self.assertContains(response, f'id="panel-upload-{kind}"')
         for label in (
             "对公转账凭证（可多张）",
+            "私对公转账凭证（可多张）",
             "退款记录（可多笔）",
             "平台订单截图（可多张，京东订单详情等）",
             "证明材料（可多张，流水、回单等佐证）",
@@ -3439,7 +3681,7 @@ class PairingTests(SimpleTestCase):
         self.assertEqual(result["unmatched"], [{"id": 0, "reason": "退款记录找不到对应支付记录"}])
 
     def test_transfer_pairs_with_invoice_by_amount(self):
-        """对公转账凭证按支付侧参与金额配平。"""
+        """对公转账凭证按付款凭证参与金额配平。"""
         result = pairing.pair(
             [
                 self._record(0, "invoice", "100"),
@@ -4025,7 +4267,7 @@ class VisionDetectTests(SimpleTestCase):
                 "invoice_amount": 100,
                 "invoice_no": "INV1",
                 "remark_order_no": "X1",
-                "buyer_name": "清华大学",
+                "buyer_name": "示例大学",
                 "buyer_id": "TAX1",
                 "items_summary": "*信息技术服务*云存储",
                 "amount": None,
@@ -4059,8 +4301,8 @@ class VisionDetectTests(SimpleTestCase):
                 "invoice_date": "2026-11-10",
                 "travel_date": "2026/11/16",
                 "paid_on": "",
-                "departure": "一号院区",
-                "destination": "长沙黄花机场",
+                "departure": "校本部",
+                "destination": "云岭机场",
             }
         )
         with mock.patch("core.vision._post", return_value=self._response(content)):
@@ -4068,8 +4310,8 @@ class VisionDetectTests(SimpleTestCase):
         self.assertEqual(result["invoice_date"], "2026-11-10")
         self.assertEqual(result["travel_date"], "2026-11-16")
         self.assertEqual(result["paid_on"], "")
-        self.assertEqual(result["departure"], "一号院区")
-        self.assertEqual(result["destination"], "长沙黄花机场")
+        self.assertEqual(result["departure"], "校本部")
+        self.assertEqual(result["destination"], "云岭机场")
 
     def test_detect_payment_returns_transaction_date(self):
         """支付记录返回交易日期，中文日期格式归一为 YYYY-MM-DD。"""
@@ -4081,15 +4323,15 @@ class VisionDetectTests(SimpleTestCase):
                 "order_no": "",
                 "merchant_no": "",
                 "paid_on": "2026年11月16日",
-                "departure": "一号院区",
-                "destination": "长沙黄花机场",
+                "departure": "校本部",
+                "destination": "云岭机场",
             }
         )
         with mock.patch("core.vision._post", return_value=self._response(content)):
             result = vision.detect(PNG_1X1, "p.png")
         self.assertEqual(result["paid_on"], "2026-11-16")
-        self.assertEqual(result["departure"], "一号院区")
-        self.assertEqual(result["destination"], "长沙黄花机场")
+        self.assertEqual(result["departure"], "校本部")
+        self.assertEqual(result["destination"], "云岭机场")
 
     def test_detect_invalid_dates_become_empty(self):
         """非法日期归一为空串，不让异常冒泡成整张票据识别失败。"""
@@ -5042,7 +5284,7 @@ class VisionDetectTests(SimpleTestCase):
         with mock.patch("core.vision._post", return_value=self._response(content)) as post:
             vision.group_suggest(records)
         text = post.call_args[0][0]["messages"][0]["content"][0]["text"]
-        self.assertIn("records 里的证明材料（kind=support）可以随发票与支付侧一起成组", text)
+        self.assertIn("records 里的证明材料（kind=support）可以随发票与付款凭证一起成组", text)
         self.assertNotIn("evidence 是平台订单截图（kind=order）与证明材料", text)
 
     def test_group_suggest_forbids_support_evidence_in_groups(self):
@@ -5430,7 +5672,7 @@ class BatchSubmitTests(SubmissionTestCase):
                             "kind": "invoice",
                             "amount": "100.00",
                             "invoice_no": "INV1",
-                            "ocr": {"buyer_name": "清华大学"},
+                            "ocr": {"buyer_name": "示例大学"},
                         },
                         {
                             "file_id": file_ids[1],
@@ -5470,7 +5712,7 @@ class BatchSubmitTests(SubmissionTestCase):
         self.assertEqual(str(payment.amount), "100.00")
         self.assertEqual(payment.order_no, ALIPAY_ORDER_NO)
         invoice = item.attachments.get(kind=Attachment.KIND_INVOICE)
-        self.assertEqual(invoice.ocr_data, {"buyer_name": "清华大学"})
+        self.assertEqual(invoice.ocr_data, {"buyer_name": "示例大学"})
         log = AuditLog.objects.get(action="create", item_pk=item.pk)
         self.assertEqual(len(log.snapshot["attachments"]), 3)
 
@@ -5524,7 +5766,7 @@ class BatchSubmitTests(SubmissionTestCase):
         self.assertEqual(len(warnings), 1)
 
     def test_submit_transfer_group_with_support_creates_item(self):
-        """对公转账凭证按支付侧提交，证明材料随组落库但不参与金额。"""
+        """对公转账凭证按付款凭证提交，证明材料随组落库但不参与金额。"""
         session_id, file_ids = self._stage(
             [_png_upload("invoice.png"), _png_upload("trip.png"), _png_upload("transfer.png")]
         )
@@ -5692,7 +5934,7 @@ class BatchSubmitTests(SubmissionTestCase):
         self.assertEqual(Item.objects.latest("id").attachments.count(), 2)
 
     def test_solo_invoice_group_rejected_without_payment_side(self):
-        """只有发票、没有支付记录或对公转账凭证的组不能提交。"""
+        """只有发票、没有付款凭证的组不能提交。"""
         session_id, file_ids = self._stage([_png_upload("invoice.png")])
         self.client.force_login(self.student)
         response = self._post_batch(
@@ -5708,7 +5950,7 @@ class BatchSubmitTests(SubmissionTestCase):
             ],
         )
         self.assertEqual(response.status_code, 400)
-        self.assertIn("缺少支付记录或对公转账凭证", response.json()["error"])
+        self.assertIn("缺少付款凭证", response.json()["error"])
         self.assertFalse(Item.objects.exists())
 
     def test_transfer_item_can_be_reported(self):
@@ -5767,7 +6009,7 @@ class BatchSubmitTests(SubmissionTestCase):
         )
         self.assertEqual(response.status_code, 400)
         # 字段错误带文件名前缀，提交者能定位是哪张附件（#173）
-        self.assertIn("transfer.png：请填写转账金额", response.json()["error"])
+        self.assertIn("transfer.png：对公转账凭证缺少金额", response.json()["error"])
         self.assertFalse(Item.objects.exists())
 
     def test_invoice_plus_item_group_rejected_without_payment_side(self):
@@ -5794,7 +6036,7 @@ class BatchSubmitTests(SubmissionTestCase):
             ],
         )
         self.assertEqual(response.status_code, 400)
-        self.assertIn("缺少支付记录或对公转账凭证", response.json()["error"])
+        self.assertIn("缺少付款凭证", response.json()["error"])
         self.assertFalse(Item.objects.exists())
 
     def test_payment_only_group_rejected_without_items(self):
@@ -5870,7 +6112,7 @@ class BatchSubmitTests(SubmissionTestCase):
         self.assertEqual(str(item.actual_amount), "0.00")
 
     def test_solo_refund_group_rejected_without_payment_side(self):
-        # 只有发票与退款、没有支付侧附件的组不能提交
+        # 只有发票与退款、没有付款凭证附件的组不能提交
         session_id, file_ids = self._stage([_png_upload("invoice.png"), _png_upload("refund.png")])
         self.client.force_login(self.student)
         response = self._post_batch(
@@ -5894,7 +6136,7 @@ class BatchSubmitTests(SubmissionTestCase):
             ],
         )
         self.assertEqual(response.status_code, 400)
-        self.assertIn("缺少支付记录或对公转账凭证", response.json()["error"])
+        self.assertIn("缺少付款凭证", response.json()["error"])
         self.assertFalse(Item.objects.exists())
 
     def test_group_check_flags_missing_payment_side(self):
@@ -5920,7 +6162,7 @@ class BatchSubmitTests(SubmissionTestCase):
             content_type="application/json",
         )
         self.assertEqual(response.status_code, 200)
-        self.assertIn("缺少支付记录或对公转账凭证", "".join(response.json()["groups"][0]["issues"]))
+        self.assertIn("缺少付款凭证", "".join(response.json()["groups"][0]["issues"]))
 
     def test_amount_beyond_model_limits_rejected(self):
         session_id, file_ids = self._stage([_png_upload("invoice.png"), _png_upload("payment.png")])
@@ -6256,8 +6498,8 @@ class BatchPairViewTests(SubmissionTestCase):
                         "items_summary": "客运服务费（特惠快车）",
                         "invoice_date": "2026-11-10",
                         "travel_date": "2026-11-16",
-                        "departure": "一号院区",
-                        "destination": "长沙黄花机场",
+                        "departure": "校本部",
+                        "destination": "云岭机场",
                     },
                     {
                         "id": 1,
@@ -6266,8 +6508,8 @@ class BatchPairViewTests(SubmissionTestCase):
                         "order_no": "X1",
                         "items_summary": "特惠快车打车",
                         "paid_on": "2026-11-16",
-                        "departure": "一号院区",
-                        "destination": "长沙黄花机场",
+                        "departure": "校本部",
+                        "destination": "云岭机场",
                     },
                 ],
             )
@@ -6275,9 +6517,9 @@ class BatchPairViewTests(SubmissionTestCase):
         members = {member["kind"]: member for member in field_mock.call_args[0][0][0]}
         self.assertEqual(members["invoice"]["travel_date"], "2026-11-16")
         self.assertEqual(members["invoice"]["invoice_date"], "2026-11-10")
-        self.assertEqual(members["invoice"]["departure"], "一号院区")
+        self.assertEqual(members["invoice"]["departure"], "校本部")
         self.assertEqual(members["payment"]["paid_on"], "2026-11-16")
-        self.assertEqual(members["payment"]["destination"], "长沙黄花机场")
+        self.assertEqual(members["payment"]["destination"], "云岭机场")
 
     def test_empty_model_response_falls_back_to_normalized_summary(self):
         """模型返回空时按发票摘要清理，超长收拢到 40 字。"""
@@ -7048,8 +7290,8 @@ class ItemSuggestionTests(SubmissionTestCase):
                 "invoice_date": "2026-11-10",
                 "travel_date": "2026-11-16",
                 "paid_on": "",
-                "departure": "一号院区",
-                "destination": "长沙黄花机场",
+                "departure": "校本部",
+                "destination": "云岭机场",
             }
         ]
         with (
@@ -7061,8 +7303,8 @@ class ItemSuggestionTests(SubmissionTestCase):
         sent = field_mock.call_args[0][0][0][0]
         self.assertEqual(sent["invoice_date"], "2026-11-10")
         self.assertEqual(sent["travel_date"], "2026-11-16")
-        self.assertEqual(sent["departure"], "一号院区")
-        self.assertEqual(sent["destination"], "长沙黄花机场")
+        self.assertEqual(sent["departure"], "校本部")
+        self.assertEqual(sent["destination"], "云岭机场")
 
     def test_payload_includes_payment_and_support_for_transport(self):
         """侧边栏建议带上支付记录与行程单，路线与出行日期不只靠发票。"""
@@ -7079,16 +7321,16 @@ class ItemSuggestionTests(SubmissionTestCase):
                 "amount": "36",
                 "items_summary": "特惠快车打车",
                 "paid_on": "2026-11-16",
-                "departure": "一号院区",
-                "destination": "长沙黄花机场",
+                "departure": "校本部",
+                "destination": "云岭机场",
             },
             {
                 "kind": "support",
                 "amount": "36",
                 "items_summary": "高德电子行程单",
                 "travel_date": "2026-11-16",
-                "departure": "一号院区",
-                "destination": "长沙黄花机场",
+                "departure": "校本部",
+                "destination": "云岭机场",
             },
         ]
         with (
@@ -7100,9 +7342,9 @@ class ItemSuggestionTests(SubmissionTestCase):
         sent = field_mock.call_args[0][0][0]
         self.assertEqual([member["kind"] for member in sent], ["invoice", "payment", "support"])
         self.assertEqual(sent[1]["paid_on"], "2026-11-16")
-        self.assertEqual(sent[1]["departure"], "一号院区")
+        self.assertEqual(sent[1]["departure"], "校本部")
         self.assertEqual(sent[2]["travel_date"], "2026-11-16")
-        self.assertEqual(sent[2]["destination"], "长沙黄花机场")
+        self.assertEqual(sent[2]["destination"], "云岭机场")
 
     def test_falls_back_to_normalized_summary_without_model(self):
         self.client.force_login(self.student)
@@ -7268,15 +7510,15 @@ class VisionRequestShapeTests(SimpleTestCase):
                 "kind": "invoice",
                 "invoice_amount": 160.0,
                 "travel_date": "2026-11-16",
-                "departure": "长沙南站",
-                "destination": "北京西站",
+                "departure": "云岭南站",
+                "destination": "北原西站",
                 "invoice_date": "2026-11-10",
             },
         ]
         merged = vision._merge_page_results(pages)
         self.assertEqual(merged["travel_date"], "2026-11-16")
-        self.assertEqual(merged["departure"], "长沙南站")
-        self.assertEqual(merged["destination"], "北京西站")
+        self.assertEqual(merged["departure"], "云岭南站")
+        self.assertEqual(merged["destination"], "北原西站")
         self.assertEqual(merged["invoice_date"], "2026-11-10")
 
     def test_merge_page_results_sums_payments_and_keeps_first_no(self):
@@ -7704,8 +7946,8 @@ class BatchAgentRoundTests(SubmissionTestCase):
             "kind": "invoice",
             "invoice_amount": 36.0,
             "travel_date": "2026-11-16",
-            "departure": "长沙南站",
-            "destination": "北京西站",
+            "departure": "云岭南站",
+            "destination": "北原西站",
         }
         with (
             mock.patch("core.vision.group_suggest", return_value={"groups": [], "attach": []}),
@@ -7733,8 +7975,8 @@ class BatchAgentRoundTests(SubmissionTestCase):
         self.assertEqual(response.status_code, 200)
         data = response.json()
         self.assertEqual(data["records"][0]["travel_date"], "2026-11-16")
-        self.assertEqual(data["records"][0]["departure"], "长沙南站")
-        self.assertEqual(data["records"][0]["destination"], "北京西站")
+        self.assertEqual(data["records"][0]["departure"], "云岭南站")
+        self.assertEqual(data["records"][0]["destination"], "北原西站")
         self.assertTrue(any("重读修正" in action["text"] for action in data["actions"]))
 
     def test_grouped_missing_order_numeric_reread_does_not_crash(self):
@@ -9884,16 +10126,16 @@ class ItemFieldUpdateTests(SubmissionTestCase):
     def test_status_change_stores_comment_and_chinese_display(self):
         item = self._create_item(self.student)
         response = self._post_field(
-            item, "status", "rejected", as_user=self.staff, comment="发票抬头不是清华，请换开"
+            item, "status", "rejected", as_user=self.staff, comment="发票抬头不对，请换开"
         )
         self.assertEqual(response.status_code, 200)
         item.refresh_from_db()
         self.assertEqual(item.status, Item.STATUS_REJECTED)
         log = AuditLog.objects.filter(action="update").latest("id")
         self.assertEqual(log.actor, self.staff)
-        self.assertEqual(log.comment, "发票抬头不是清华，请换开")
+        self.assertEqual(log.comment, "发票抬头不对，请换开")
         self.assertIn(("状态", "由 待审核 改为 审核退回"), log.detail_rows())
-        self.assertIn(("审核意见", "发票抬头不是清华，请换开"), log.detail_rows())
+        self.assertIn(("审核意见", "发票抬头不对，请换开"), log.detail_rows())
 
     def test_category_change_appends_to_end(self):
         other_category = Category.objects.create(name="其他类别", order=5)
@@ -10838,7 +11080,7 @@ class ReviewCommentTests(SubmissionTestCase):
             f"/items/{item.pk}/review/", {"status": "approved", "comment": "通过"}
         )
         self.assertEqual(response.status_code, 400)
-        self.assertIn("缺少支付记录或对公转账凭证", response.json()["error"])
+        self.assertIn("缺少付款凭证", response.json()["error"])
         item.refresh_from_db()
         self.assertEqual(item.status, Item.STATUS_PENDING)
 
@@ -13737,27 +13979,30 @@ class StandardCategorySeedTests(TestCase):
 
     def test_seed_renames_travel_category_keeping_pk_and_items(self):
         old = self._replace_travel_with_old()
-        item = self._travel_item("20261116北京", category=old)
+        item = self._travel_item("20261116云岭", category=old)
         self._seed()(django_apps, None)
         old.refresh_from_db()
         item.refresh_from_db()
         self.assertEqual(old.name, "高铁/飞机/火车")
         self.assertEqual(item.category_id, old.pk)
 
-    def test_seed_aborts_when_travel_items_outside_target_batch(self):
+    def test_seed_aborts_when_travel_items_span_batches(self):
         old = self._replace_travel_with_old()
-        item = self._travel_item("其他批次", category=old)
-        with self.assertRaisesMessage(RuntimeError, "不在批次 20261116北京"):
+        first = self._travel_item("20261116云岭", category=old)
+        second = self._travel_item("其他批次", category=old)
+        with self.assertRaisesMessage(RuntimeError, "分布在多个批次"):
             self._seed()(django_apps, None)
         old.refresh_from_db()
-        item.refresh_from_db()
+        first.refresh_from_db()
+        second.refresh_from_db()
         self.assertEqual(old.name, "差旅费")
-        self.assertEqual(item.category_id, old.pk)
+        self.assertEqual(first.category_id, old.pk)
+        self.assertEqual(second.category_id, old.pk)
         self.assertFalse(Category.objects.filter(name="高铁/飞机/火车").exists())
 
     def test_seed_aborts_when_travel_batch_submitted(self):
         old = self._replace_travel_with_old()
-        self._travel_item("20261116北京", submitted=True, category=old)
+        self._travel_item("20261116云岭", submitted=True, category=old)
         with self.assertRaisesMessage(RuntimeError, "已上报"):
             self._seed()(django_apps, None)
         old.refresh_from_db()
@@ -13995,7 +14240,7 @@ class ItemSplitTests(SubmissionTestCase):
             headers={"x-requested-with": "fetch"},
         )
         self.assertEqual(response.status_code, 400)
-        self.assertIn("缺少支付记录或对公转账凭证", response.json()["error"])
+        self.assertIn("缺少付款凭证", response.json()["error"])
         self.assertEqual(Item.objects.count(), before)
         item.refresh_from_db()
         self.assertFalse(item.split_group)
@@ -14409,7 +14654,7 @@ class BulkReviewTests(SubmissionTestCase):
         data = response.json()
         self.assertEqual(data["approved"], 1)
         self.assertEqual(len(data["skipped"]), 1)
-        self.assertIn("缺少支付记录或对公转账凭证", data["skipped"][0]["reason"])
+        self.assertIn("缺少付款凭证", data["skipped"][0]["reason"])
         missing.refresh_from_db()
         self.assertEqual(missing.status, Item.STATUS_PENDING)
 
@@ -15556,7 +15801,7 @@ class DraftCheckTests(SubmissionTestCase):
             content_type="application/json",
         )
         result = response.json()["groups"][0]
-        self.assertIn("缺少支付记录或对公转账凭证", "".join(result["issues"]))
+        self.assertIn("缺少付款凭证", "".join(result["issues"]))
         self.assertEqual(result["state"], "solo")
 
     def test_batch_group_check_transfer_is_payment_side(self):
@@ -16034,7 +16279,7 @@ class SettingsTestEnvIsolationTests(SimpleTestCase):
         "DEEPSEEK_API_KEY": "sk-x",
         "ASSISTANT_ENABLED": "1",
         "APP_REPO_URL": "",
-        "EXPECTED_INVOICE_TITLE": "清华大学",
+        "EXPECTED_INVOICE_TITLE": "示例大学",
         "EXPECTED_INVOICE_TAX_ID": "12345678",
         "DATABASE_URL": "postgres://localhost/other",
         "TEST_DATABASE_URL": "postgres://localhost/other",
