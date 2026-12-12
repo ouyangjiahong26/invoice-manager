@@ -1932,6 +1932,30 @@ class PersonalTransferTests(SubmissionTestCase):
         self._attachment(item, Attachment.KIND_PERSONAL_TRANSFER, "700.00")
         self.assertNotIn("支付与退款附件合计与填写的实付款不一致，请核对", check_item(item))
 
+    def test_split_group_counts_personal_transfer_as_payment_side(self):
+        """拆分组汇总按付款凭证口径读集合，私对公转账凭证同样计入。"""
+        key = "split-personal-transfer"
+        first = self._item(split_group=key, actual_amount=Decimal("400.00"))
+        second = self._item(split_group=key, actual_amount=Decimal("300.00"))
+        self._attachment(first, Attachment.KIND_INVOICE, "400.00", invoice_no="INV-401")
+        self._attachment(second, Attachment.KIND_INVOICE, "400.00", invoice_no="INV-402")
+        self._attachment(first, Attachment.KIND_PERSONAL_TRANSFER, "700.00")
+        # 组内实付合计 700.00 与付款凭证合计一致，拆分组汇总不会报不一致
+        for item in (first, second):
+            self.assertNotIn("支付与退款附件合计与填写的实付款不一致，请核对", check_item(item))
+
+    def test_shared_payment_group_counts_personal_transfer_once(self):
+        """合付组按单号去重，没有单号的私对公转账凭证按附件记录各计一次。"""
+        group = "shared-personal-transfer"
+        first = self._item(shared_payment_group=group, actual_amount=Decimal("400.00"))
+        second = self._item(shared_payment_group=group, actual_amount=Decimal("400.00"))
+        self._attachment(first, Attachment.KIND_INVOICE, "400.00", invoice_no="INV-411")
+        self._attachment(second, Attachment.KIND_INVOICE, "400.00", invoice_no="INV-412")
+        self._attachment(first, Attachment.KIND_PERSONAL_TRANSFER, "800.00")
+        # 组内实付合计 800.00 与唯一的私对公转账凭证金额一致
+        for item in (first, second):
+            self.assertNotIn("支付与退款附件合计与填写的实付款不一致，请核对", check_item(item))
+
     def test_review_gate_accepts_personal_transfer(self):
         item = self._item()
         self._attachment(item, Attachment.KIND_INVOICE, "800.00", invoice_no="INV-800")
