@@ -49,4 +49,6 @@
 - 测试不得发起真实外呼，识别、配对与助手入口一律打桩，做法见 `docs/testing.md`。
 - 依赖升级改 `requirements.txt` 后重新编译 `requirements.lock`，两者一起提交，做法见 `docs/development.md`。
 - 提交标题用 `类型(范围): 描述 (#iid)` 格式。AI 提交的 issue 与 PR 标题加 `[AI Generated][<类型>]` 前缀，其余约定见 `docs/agents/issue-tracker.md`。
+- 合并前评审会话必须全部解决，否则规则集以 `A conversation must be resolved before this pull request can be merged.` 阻止合并。意见逐条在同一轮里回复并解决，采纳的写明改了哪里，驳回的写明依据；bot 只在下一轮不再报出时替人解决，不留到下一轮。
+- 等 bot 评审与 CI 分两段：先 `pr-status.sh <编号> review`，它在评审到达时立即退出；再对同一 head 跑 `checks`。`all` 把两段串在同一进程里，结论要等 CI 跑完才交付，表现为 bot 早已回复却迟迟没收到。查询按 `commit_id` 与 `head_sha` 服务端过滤，不依赖本地窗口大小；评审逐页读全，派发运行单页上限 100 条。
 - 发布提交同时更新 `settings.APP_VERSION`、`CHANGELOG.md` 的最新版本段与 `desktop/tauri/tauri.conf.json` 的 `version`，`AppVersionTests` 校验一致。

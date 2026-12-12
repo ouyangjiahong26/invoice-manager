@@ -98,6 +98,7 @@ self_test() {
 set -euo pipefail
 
 reviews="repos/example/repo/pulls/${BOT_REVIEW_PR}/reviews"
+runs="repos/example/repo/actions/runs"
 filter=""
 previous=""
 for argument in "$@"; do
@@ -107,7 +108,10 @@ for argument in "$@"; do
     previous=${argument}
 done
 
-if [ "$*" = "api --paginate ${reviews}?per_page=100 --jq ${filter}" ]; then
+if [[ "$*" == "api ${runs}?head_sha="*"&event=workflow_dispatch&per_page=100 --jq "* ]]; then
+    # 派发运行按 head 查，回答体与 gh 一致，jq 由调用方给。
+    jq -r "${filter}" "${BOT_REVIEW_RUNS}"
+elif [ "$*" = "api --paginate ${reviews}?per_page=100 --jq ${filter}" ]; then
     # gh applies the query to each page and streams the results.
     jq -c '.[]' "${BOT_REVIEW_REVIEWS}" | while IFS= read -r page; do
         printf '%s\n' "${page}" | jq -r "${filter}"
@@ -128,6 +132,7 @@ else
 fi
 STUB
     chmod +x "${STUB_DIR}/gh"
+    echo '{"workflow_runs": []}' > "${STUB_DIR}/runs.json"
 
     # review <id> <login> <state> <commit> <body>: one review as GitHub returns it.
     review() {
@@ -151,8 +156,24 @@ STUB
 
     status_output() {
         BOT_REVIEW_PR=${pr} BOT_REVIEW_HEAD=${head} BOT_REVIEW_REVIEWS=${STUB_DIR}/reviews.json \
+        BOT_REVIEW_RUNS=${STUB_DIR}/runs.json \
         GH_REPO=example/repo PATH="${STUB_DIR}:$PATH" \
             bash "${ROOT}/docs/agents/pr-status.sh" "${pr}" review
+    }
+
+    run_output() {
+        BOT_REVIEW_PR=${pr} BOT_REVIEW_HEAD=${head} BOT_REVIEW_REVIEWS=${STUB_DIR}/reviews.json \
+        BOT_REVIEW_RUNS=${STUB_DIR}/runs.json \
+        GH_REPO=example/repo PATH="${STUB_DIR}:$PATH" \
+            bash "${ROOT}/docs/agents/pr-status.sh" "${pr}" run
+    }
+
+    # expect_run <name> <expected run id or empty> <workflow_runs json>
+    expect_run() {
+        local name=$1 expected=$2 actual
+        printf '%s\n' "$3" > "${STUB_DIR}/runs.json"
+        actual=$(run_output) || actual="exit $?"
+        report_output "${name}" "${expected}" "${actual}"
     }
 
     report_output() {
@@ -256,6 +277,20 @@ STUB
     expect_body "--body 输出最后一条算数的评审的正文" "## 结论
 改掉 1 条应改后可合并。" "${changes}" "${reply}"
     expect_body "没有算数的评审时 --body 不输出" "" "${reply}"
+
+    # 派发运行的取法：只认 workflow_dispatch 事件与 ci.yml 路径，同一 head 多条取最新，
+    # 都没有时输出空。改错 endpoint、事件名或路径时这三条样例会失败。
+    expect_run "派发运行取当前 head 的 ci.yml" 77 \
+        '{"workflow_runs": [
+            {"id": 66, "event": "workflow_dispatch", "path": ".github/workflows/ci.yml", "created_at": "2026-12-01T00:00:00Z"},
+            {"id": 77, "event": "workflow_dispatch", "path": ".github/workflows/ci.yml", "created_at": "2026-12-02T00:00:00Z"}
+        ]}'
+    expect_run "别的 workflow 的运行不算派发" 88 \
+        '{"workflow_runs": [
+            {"id": 99, "event": "workflow_dispatch", "path": ".github/workflows/release.yml", "created_at": "2026-12-03T00:00:00Z"},
+            {"id": 88, "event": "workflow_dispatch", "path": ".github/workflows/ci.yml", "created_at": "2026-12-02T00:00:00Z"}
+        ]}'
+    expect_run "没有派发运行时输出空" "" '{"workflow_runs": []}'
 
     expect_status "pr-status.sh review 在批准后跟线程回复时通过" 0 "review=APPROVED" "${approved}" "${reply}"
     expect_status "pr-status.sh review 遇带正文的 COMMENTED 时失败并输出正文" 1 \
