@@ -21,6 +21,24 @@ const CHROME =
   process.env.SMOKE_CHROME ||
   `${process.env.HOME}/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome`;
 const PASSWORD = "demo-pass-2026";
+// 上传用最小 PNG，与单测里的一致，避免依赖仓库外的图片文件
+const PNG_1X1 = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64"
+);
+
+// 从 zip 中央目录读条目名，不引入解压依赖。冒烟只核对导出包里的类型段命名
+function zipEntryNames(buffer) {
+  const names = [];
+  const signature = Buffer.from([0x50, 0x4b, 0x01, 0x02]);
+  let offset = 0;
+  while ((offset = buffer.indexOf(signature, offset)) !== -1) {
+    const nameLength = buffer.readUInt16LE(offset + 28);
+    names.push(buffer.toString("utf8", offset + 46, offset + 46 + nameLength));
+    offset += 46 + nameLength;
+  }
+  return names;
+}
 // 参数严格解析：未知参数与缺值的 --only 都按参数错误处理，不静默跑全部场景
 const ONLY = (() => {
   const args = process.argv.slice(2);
@@ -92,6 +110,21 @@ const SCENARIOS = [
     account: "demo_admin",
     url: "/items/batch/",
     expect: async (page) => {
+      // 页面默认目标批次可能因上一场景上报而不存在，先显式选一个可提交批次
+      const hasTarget = await page.evaluate(() => {
+        const select = document.getElementById("batch-target");
+        return !!select && !!select.value;
+      });
+      if (!hasTarget) {
+        const values = await page
+          .locator("#batch-target option")
+          .evaluateAll((options) => options.map((option) => option.value).filter(Boolean));
+        if (values.length) await page.selectOption("#batch-target", values[0]);
+      }
+      await page.waitForFunction(() => {
+        const wrap = document.getElementById("single-submit-wrap");
+        return wrap && !wrap.hidden;
+      });
       // 未配置识别服务时页面给出单条提交入口，且没有上传控件
       const state = await page.evaluate(() => ({
         upload: !!document.getElementById("batch-upload"),
@@ -128,6 +161,115 @@ const SCENARIOS = [
       return { pass: links > 0, detail: { exportLinks: links } };
     },
   },
+  {
+    name: "personal-transfer-chain",
+    account: "demo_admin",
+    url: "/",
+    expect: async (page) => {
+      // 个人垫付的报名费走完整链路：建批、提交、审核通过、上报、导出
+      const batchName = `冒烟私对公 ${Date.now()}`;
+      await page.locator("details.new-batch-wide summary").click();
+      await page.fill('details.new-batch-wide input[name="name"]', batchName);
+      await page.locator('details.new-batch-wide button[type="submit"]').click();
+      await page.waitForFunction((name) => document.body.textContent.includes(name), batchName);
+
+      await page.click("#new-item-btn");
+      await page.waitForSelector("#panel:not([hidden])");
+      await page.fill("#id_title", "竞赛报名费");
+      await page.selectOption("#id_category", { label: "竞赛报名费" });
+      await page.fill("#id_actual_amount", "800.00");
+      await page.fill("#id_invoice_amount", "800.00");
+      if (await page.locator("#id_payer_name").count()) {
+        await page.fill("#id_payer_name", "示例学生");
+      }
+      await page.setInputFiles("#panel-upload-invoice", {
+        name: "invoice.png",
+        mimeType: "image/png",
+        buffer: PNG_1X1,
+      });
+      const invoiceCard = page.locator("#panel-cards-invoice .attach-card").first();
+      await invoiceCard.locator('[data-role="amount"]').fill("800.00");
+      // 同一实例可能被多次冒烟，发票号码每次唯一，避免跨条目判重拦下审核
+      await invoiceCard.locator('[data-role="invoice_no"]').fill(`INV-SMOKE-${Date.now()}`);
+      await page.setInputFiles("#panel-upload-personal_transfer", {
+        name: "personal-transfer.png",
+        mimeType: "image/png",
+        buffer: PNG_1X1,
+      });
+      const transferCard = page.locator("#panel-cards-personal_transfer .attach-card").first();
+      await transferCard.locator('[data-role="amount"]').fill("800.00");
+      const numberFields = await transferCard
+        .locator('[data-role="order_no"], [data-role="merchant_no"]')
+        .count();
+      // 保存走 fetch 成功后关闭面板并整页刷新，等导航完成再点行
+      await Promise.all([
+        page.waitForNavigation({ waitUntil: "domcontentloaded" }),
+        page.locator('#panel-form .panel-actions button[type="submit"]').first().click(),
+      ]);
+      await page.waitForFunction(() =>
+        Array.from(document.querySelectorAll("tr[data-pk]")).some((row) =>
+          row.textContent.includes("竞赛报名费")
+        )
+      );
+
+      // 明细格对可编辑人进入行内编辑，点序号格打开侧边栏
+      await page.locator("tr[data-pk]", { hasText: "竞赛报名费" }).locator("td.seq").first().click();
+      await page.waitForSelector("#panel:not([hidden])");
+      const panelText = await page.locator("#panel").innerText();
+      const hasGroup = panelText.includes("私对公转账凭证");
+      const noPlatformWarning = !panelText.includes("平台单号格式不符");
+      const savedAmount = await page
+        .locator('#panel [data-kind="personal_transfer"] [data-role="amount"]')
+        .first()
+        .inputValue();
+
+      await page.fill("#panel-review-comment", "冒烟验证：私对公转账凭证");
+      await Promise.all([
+        page.waitForNavigation({ waitUntil: "domcontentloaded" }),
+        page.locator('#panel-review-form button[value="approved"]').click(),
+      ]);
+      await page.waitForFunction(() => {
+        const row = Array.from(document.querySelectorAll("tr[data-pk]")).find((tr) =>
+          tr.textContent.includes("竞赛报名费")
+        );
+        return row && row.textContent.includes("已通过");
+      });
+
+      await page.locator('form[action*="/report/"] button[type="submit"]').first().click();
+      await Promise.all([
+        page.waitForNavigation({ waitUntil: "domcontentloaded" }),
+        page.click("#confirm-ok"),
+      ]);
+      await page.waitForFunction(() => document.body.textContent.includes("撤回上报"));
+
+      const [download] = await Promise.all([
+        page.waitForEvent("download"),
+        page.locator('a:has-text("导出 zip")').first().click(),
+      ]);
+      const names = zipEntryNames(fs.readFileSync(await download.path()));
+      const personalEntry = names.find((name) => name.includes("_私对公转账凭证_"));
+      const corporateEntry = names.find((name) => name.includes("_对公转账凭证_"));
+      return {
+        pass:
+          hasGroup &&
+          noPlatformWarning &&
+          numberFields === 0 &&
+          savedAmount === "800.00" &&
+          !!personalEntry &&
+          !corporateEntry,
+        detail: {
+          batchName,
+          hasGroup,
+          noPlatformWarning,
+          numberFields,
+          savedAmount,
+          personalEntry,
+          corporateEntry,
+          names,
+        },
+      };
+    },
+  },
 ];
 
 async function login(page, username) {
@@ -143,6 +285,7 @@ async function login(page, username) {
 
 async function runScenario(browser, scenario) {
   const context = await browser.newContext({
+    acceptDownloads: true,
     viewport: scenario.viewport || { width: 1280, height: 1000 },
     hasTouch: !!scenario.viewport && scenario.viewport.width < 720,
     isMobile: !!scenario.viewport && scenario.viewport.width < 720,

@@ -179,8 +179,8 @@ class ItemAdminForm(forms.ModelForm):
                 # 后台新增带不了附件文件，直接置为已通过必缺付款凭证；先保存再在看板补附件审核
                 self.add_error(
                     None,
-                    "后台新增的条目还没有支付侧附件，不能直接置为已通过；"
-                    "请先保存为待审核，在看板补齐支付记录或对公转账凭证后审核通过",
+                    "后台新增的条目还没有付款凭证附件，不能直接置为已通过；"
+                    "请先保存为待审核，在看板补齐付款凭证后审核通过",
                 )
             else:
                 blocker = review.approval_blocker(self.current_user, self.instance)

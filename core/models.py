@@ -296,7 +296,7 @@ class Item(models.Model):
 
 
 class Attachment(models.Model):
-    """条目下的单个票据文件：发票 / 支付记录 / 对公转账凭证 / 退款记录 / 优惠 / 扣款 / 平台订单截图 / 证明材料 / 实物图，一条目可有多张。优惠与扣款合称调整记录，只解释发票与实付的差额，不要求文件。"""
+    """条目下的单个票据文件：发票 / 支付记录 / 对公转账凭证 / 私对公转账凭证 / 退款记录 / 优惠 / 扣款 / 平台订单截图 / 证明材料 / 实物图，一条目可有多张。优惠与扣款合称调整记录，只解释发票与实付的差额，不要求文件。"""
 
     KIND_INVOICE, KIND_PAYMENT, KIND_REFUND, KIND_DISCOUNT, KIND_DEDUCTION, KIND_ORDER = (
         "invoice",
@@ -307,13 +307,17 @@ class Attachment(models.Model):
         "order",
     )
     KIND_TRANSFER, KIND_SUPPORT, KIND_ITEM = "transfer", "support", "item"
-    # 支付侧：计入实付款、参与金额互证与配对的两类票据
-    PAYMENT_SIDE_KINDS = (KIND_PAYMENT, KIND_TRANSFER)
+    KIND_PERSONAL_TRANSFER = "personal_transfer"
+    # 付款凭证（旧称支付侧）：计入实付款、参与金额互证与配对的三类票据
+    PAYMENT_SIDE_KINDS = (KIND_PAYMENT, KIND_TRANSFER, KIND_PERSONAL_TRANSFER)
+    # 转账凭证：必须有金额，不存平台单号、商户单号与发票号码
+    TRANSFER_KINDS = (KIND_TRANSFER, KIND_PERSONAL_TRANSFER)
     ADJUSTMENT_KINDS = (KIND_DISCOUNT, KIND_DEDUCTION)
     KIND_CHOICES = [
         (KIND_INVOICE, "发票"),
         (KIND_PAYMENT, "支付记录"),
         (KIND_TRANSFER, "对公转账凭证"),
+        (KIND_PERSONAL_TRANSFER, "私对公转账凭证"),
         (KIND_REFUND, "退款记录"),
         (KIND_DISCOUNT, "优惠"),
         (KIND_DEDUCTION, "扣款"),
@@ -325,7 +329,7 @@ class Attachment(models.Model):
     item = models.ForeignKey(
         Item, on_delete=models.CASCADE, related_name="attachments", verbose_name="所属条目"
     )
-    kind = models.CharField("类型", max_length=10, choices=KIND_CHOICES)
+    kind = models.CharField("类型", max_length=20, choices=KIND_CHOICES)
     file = models.FileField("文件", upload_to="attachments/%Y%m/", blank=True)
     amount = models.DecimalField(
         "金额",
@@ -550,10 +554,10 @@ class LoginRelease(models.Model):
 
 @receiver(post_save, sender="core.Attachment")
 def _cache_attachment_is_dark(sender, instance, **kwargs):
-    """支付侧与退款图片落盘后计算深色缓存，校验路径只读字段不再解码图片（#172）。
+    """付款凭证与退款图片落盘后计算深色缓存，校验路径只读字段不再解码图片（#172）。
 
-    只有支付侧与退款附件的深色会被校验读取，其余类型不计算，不给上传
-    路径增加无关的解码开销；类型后改为支付侧的与历史附件由首次校验回填。
+    只有付款凭证与退款附件的深色会被校验读取，其余类型不计算，不给上传
+    路径增加无关的解码开销；类型后改为付款凭证的与历史附件由首次校验回填。
     """
     from .validation import IMAGE_SUFFIXES, _is_dark
 

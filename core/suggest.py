@@ -16,7 +16,7 @@ def _has_payment_side(kinds):
 
 
 def _is_pair_group(kinds):
-    """发票加支付侧（支付记录或对公转账凭证）的组才是可提交的配对组。"""
+    """发票加付款凭证（支付记录或转账凭证）的组才是可提交的配对组。"""
     return Attachment.KIND_INVOICE in kinds and _has_payment_side(kinds)
 
 
@@ -35,7 +35,7 @@ def llm_merge_groups(  # noqa: C901
 
     批量配对页里平台订单截图与证明材料不进入模型候选，也不接受模型把它们并入组；它们的摘要作为
     证据随请求发出，模型给出的归属建议（attach）只保留目标存在的条目：平台订单截图要求发票加
-    支付侧组，证明材料要求含发票的组，solo_groups 为单边发票组候选，同样可作为证明材料的目标。
+    付款凭证组，证明材料要求含发票的组，solo_groups 为单边发票组候选，同样可作为证明材料的目标。
     suggest_attach 为 False 时（导入命令）没有人工点选建议的环节，证明材料仍作为候选交给模型
     成组，沿用导入命令原有的挂组通道，此时不计算归属建议。
     实物图不参与配对，配不上时留在未配对区由用户手动加入。
@@ -148,7 +148,7 @@ def llm_merge_groups(  # noqa: C901
 
 
 def _attach_targets(group_list, by_id):
-    """可接收归属建议的组：订单截图限发票加支付侧组，证明材料限含发票的组。"""
+    """可接收归属建议的组：订单截图限发票加付款凭证组，证明材料限含发票的组。"""
     pair_targets, invoice_targets = [], []
     for group in group_list:
         group_kinds = {by_id[rid].get("kind") for rid in group if rid in by_id}

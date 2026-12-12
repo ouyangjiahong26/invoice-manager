@@ -230,7 +230,7 @@ class Command(BaseCommand):
             self._item(
                 unreported,
                 student,
-                "一号院区到长沙黄花机场 2026-11-16",
+                "校本部到云岭机场 2026-11-16",
                 category_comm,
                 "86.00",
                 "86.00",
@@ -247,8 +247,8 @@ class Command(BaseCommand):
                 ("滴滴出行行程单", "big"),
                 ("金额：¥86.00", "small"),
                 ("订单号：2026111622001456789012345678", "small"),
-                ("出发地：一号院区", "small"),
-                ("目的地：长沙黄花机场", "small"),
+                ("出发地：校本部", "small"),
+                ("目的地：云岭机场", "small"),
             ],
         )
 

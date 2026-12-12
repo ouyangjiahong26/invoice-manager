@@ -1229,6 +1229,12 @@
       ],
       suggestions: [{role: "amount", key: "amount"}]
     },
+    personal_transfer: {
+      prefix: "new_personal_transfer", fields: [
+        {role: "amount", label: "转账金额", type: "number"}
+      ],
+      suggestions: [{role: "amount", key: "amount"}]
+    },
     refund: {
       prefix: "new_refund", fields: [
         {role: "amount", label: "退款金额", type: "number"},
@@ -1462,7 +1468,7 @@
     }
 
     function invalidateTotal(kind) {
-      if (kind === "payment" || kind === "transfer" || kind === "refund") {
+      if (kind === "payment" || kind === "transfer" || kind === "personal_transfer" || kind === "refund") {
         totalsStale.actual = true;
       }
       if (kind === "invoice") totalsStale.invoice = true;
@@ -1565,7 +1571,7 @@
       itemSuggestionBox.textContent = "";
     }
 
-    var SUGGEST_KINDS = ["invoice", "payment", "transfer", "support"];
+    var SUGGEST_KINDS = ["invoice", "payment", "transfer", "personal_transfer", "support"];
     function suggestionRecords() {
       var records = [];
       SUGGEST_KINDS.forEach(function (kind) {
@@ -1801,7 +1807,8 @@
       var invoiceCards = cards("invoice");
       var paymentCards = cards("payment");
       var transferCards = cards("transfer");
-      var paymentSideCards = paymentCards.concat(transferCards);
+      var personalTransferCards = cards("personal_transfer");
+      var paymentSideCards = paymentCards.concat(transferCards, personalTransferCards);
       var refundCards = cards("refund");
       var invoiceTotal = round2(total(invoiceCards));
       var paymentTotal = round2(total(paymentSideCards));
@@ -1825,6 +1832,7 @@
 
       return {
         invoiceCards: invoiceCards, paymentCards: paymentCards, transferCards: transferCards,
+        personalTransferCards: personalTransferCards,
         paymentSideCards: paymentSideCards, refundCards: refundCards,
         invoiceTotal: invoiceTotal, paymentTotal: paymentTotal, refundTotal: refundTotal,
         net: net, matched: matched, remarks: remarks
@@ -1966,7 +1974,7 @@
       addLine("line", [
         { text: "发票 " }, { text: String(state.invoiceCards.length), bold: true },
         { text: " 张，合计 " }, { text: "¥" + state.invoiceTotal.toFixed(2), bold: true },
-        { text: "。支付侧 " }, { text: String(state.paymentSideCards.length), bold: true },
+        { text: "。付款凭证 " }, { text: String(state.paymentSideCards.length), bold: true },
         { text: " 笔，合计 " }, { text: "¥" + state.paymentTotal.toFixed(2), bold: true },
         { text: "。退款 " }, { text: "¥" + state.refundTotal.toFixed(2), bold: true },
         { text: "。净额 " }, { text: "¥" + state.net.toFixed(2), bold: true },
