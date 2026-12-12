@@ -6,7 +6,7 @@ import uuid
 from decimal import ROUND_HALF_UP, Decimal
 from io import BytesIO
 from types import SimpleNamespace
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 
 from django.conf import settings
 from django.contrib import messages
@@ -398,13 +398,39 @@ def _latest_review(logs):
     return next((log for log in logs if log.comment), None)
 
 
-BATCH_STATE_FILTERS = tuple(value for value, _ in Batch.STATUS_CHOICES)
+# 批次状态筛选令牌到状态集合的映射：默认组合不含已归档，归档批次随结清持续
+# 累积，默认列表只保留进行中的批次（#24）
+BATCH_STATE_DEFAULT = "unarchived"
+BATCH_STATE_ALL = "all"
+BATCH_STATE_SETS = {
+    BATCH_STATE_DEFAULT: frozenset({Batch.STATUS_DRAFT, Batch.STATUS_SUBMITTED}),
+    Batch.STATUS_DRAFT: frozenset({Batch.STATUS_DRAFT}),
+    Batch.STATUS_SUBMITTED: frozenset({Batch.STATUS_SUBMITTED}),
+    Batch.STATUS_ARCHIVED: frozenset({Batch.STATUS_ARCHIVED}),
+    BATCH_STATE_ALL: frozenset({Batch.STATUS_DRAFT, Batch.STATUS_SUBMITTED, Batch.STATUS_ARCHIVED}),
+}
 # 筛选文案比状态标签更具体：已上报列同时表示"未结清"，供对账筛出等钱批次
 BATCH_STATE_CHOICES = [
+    (BATCH_STATE_DEFAULT, "未归档（未上报、已上报未结清）"),
     (Batch.STATUS_DRAFT, "未上报"),
     (Batch.STATUS_SUBMITTED, "已上报未结清"),
     (Batch.STATUS_ARCHIVED, "已归档"),
+    (BATCH_STATE_ALL, "全部"),
 ]
+
+_ITEM_FILTER_KEYS = ("status", "category", "payer", "q", "settlement")
+
+
+def _resolve_batch_state(batch_state):
+    """链接里的批次状态值解析为筛选令牌，缺省与无法识别都落默认组合。"""
+    return batch_state if batch_state in BATCH_STATE_SETS else BATCH_STATE_DEFAULT
+
+
+def _batch_state_switch_url(request, token):
+    """空状态入口链接：保留条目级筛选参数，把批次状态切到目标令牌。"""
+    params = {key: request.GET[key] for key in _ITEM_FILTER_KEYS if key in request.GET}
+    params["batch_state"] = token
+    return f"{request.path}?{urlencode(params)}"
 
 
 def _batch_rank(batch):
@@ -418,10 +444,6 @@ def _batch_rank(batch):
 def _batch_sort_key(batch):
     """未上报、已上报、已归档依次排列，同组同态按创建时间倒序。"""
     return (_batch_rank(batch), -batch.created_at.timestamp())
-
-
-def _matches_batch_state(batch, batch_state):
-    return not batch_state or batch.status == batch_state
 
 
 def _matches_query(item, query):
@@ -694,15 +716,22 @@ def board(request):  # noqa: C901
         batch.settled_count = row["settled"] if row else 0
     all_batches.sort(key=_batch_sort_key)
 
-    batch_state = request.GET.get("batch_state", "")
-    if batch_state not in BATCH_STATE_FILTERS:
-        batch_state = ""
-    batches = [batch for batch in all_batches if _matches_batch_state(batch, batch_state)]
+    batch_state_param = request.GET.get("batch_state")
+    batch_state = _resolve_batch_state(batch_state_param)
+    state_set = BATCH_STATE_SETS[batch_state]
+    batches = [batch for batch in all_batches if batch.status in state_set]
 
     current = None
     batch_id = request.GET.get("batch", "")
     if batch_id.isdigit():
-        current = next((batch for batch in batches if batch.pk == int(batch_id)), None)
+        linked = next((batch for batch in all_batches if batch.pk == int(batch_id)), None)
+        if linked is not None:
+            # 链接兼容：不带批次状态直开默认组合外的批次时，临时把该批次的状态
+            # 扩入筛选，链接参数不改写；显式传入 batch_state 时以其为准（#24）
+            if not batch_state_param and linked.status not in state_set:
+                state_set = state_set | {linked.status}
+                batches = [batch for batch in all_batches if batch.status in state_set]
+            current = next((batch for batch in batches if batch.pk == linked.pk), None)
     if current is None and batches:
         current = next((batch for batch in batches if not batch.is_archived), batches[0])
     can_review_current = (
@@ -803,6 +832,10 @@ def board(request):  # noqa: C901
             "q": query,
             "batch_state": batch_state,
             "batch_state_choices": BATCH_STATE_CHOICES,
+            "batch_state_hides_all": not batches and bool(all_batches),
+            "has_hidden_archived": any(batch.is_archived for batch in all_batches),
+            "batch_state_archived_url": _batch_state_switch_url(request, Batch.STATUS_ARCHIVED),
+            "batch_state_all_url": _batch_state_switch_url(request, BATCH_STATE_ALL),
             "settlement_filter": settlement_filter,
             "status_choices": Item.STATUS_CHOICES,
             "settlement_choices": Item.SETTLEMENT_CHOICES,

@@ -218,12 +218,16 @@
   var filtersToggle = document.getElementById("filters-toggle");
   if (filtersToggle) {
     var filtersCard = filtersToggle.closest(".board-card");
+    // 默认组合（未归档）不计为活动筛选，窄屏筛选面板默认保持收起；与视图的令牌一致
+    var BATCH_STATE_DEFAULT = "unarchived";
     function hasActiveFilters() {
-      var selectActive = ["batch-state-select", "category-select", "payer-select", "settlement-select"].some(function (id) {
+      var selectActive = ["category-select", "payer-select", "settlement-select"].some(function (id) {
         var select = document.getElementById(id);
         return select && select.value !== "";
       });
       if (selectActive) return true;
+      var batchStateSelect = document.getElementById("batch-state-select");
+      if (batchStateSelect && batchStateSelect.value !== BATCH_STATE_DEFAULT) return true;
       var search = document.getElementById("search-input");
       return !!search && search.value.trim() !== "";
     }

@@ -12057,6 +12057,107 @@ class SubmittedBatchLockTests(SubmissionTestCase):
 
 
 @override_settings(DEEPSEEK_API_KEY="")
+class BoardBatchStateTests(SubmissionTestCase):
+    """看板批次状态筛选：默认组合隐藏已归档、旧值兼容、链接兼容与空状态入口。"""
+
+    def setUp(self):
+        super().setUp()
+        self.submitted = Batch.objects.create(
+            name="已上报批次", group=self.group, submitted_at=timezone.now()
+        )
+        self.archived = Batch.objects.create(name="已归档批次", group=self.group)
+        Batch.objects.filter(pk=self.archived.pk).update(
+            submitted_at=timezone.now(), archived_at=timezone.now()
+        )
+        self.client.force_login(self.staff)
+
+    def test_board_default_hides_archived_and_marks_default_selected(self):
+        response = self.client.get("/")
+        self.assertEqual(list(response.context["batches"]), [self.batch, self.submitted])
+        self.assertEqual(response.context["current_batch"], self.batch)
+        self.assertEqual(response.context["batch_state"], "unarchived")
+        self.assertContains(response, '<option value="unarchived" selected>')
+        self.assertContains(response, '<option value="all">全部</option>')
+        self.assertNotContains(response, '<option value="all" selected')
+        self.assertNotContains(response, "已归档批次")
+
+    def test_board_batch_state_tokens_resolve_to_state_sets(self):
+        cases = [
+            ("draft", [self.batch], self.batch),
+            ("submitted", [self.submitted], self.submitted),
+            ("archived", [self.archived], self.archived),
+            ("unarchived", [self.batch, self.submitted], self.batch),
+            ("all", [self.batch, self.submitted, self.archived], self.batch),
+        ]
+        for token, expected_batches, expected_current in cases:
+            with self.subTest(token=token):
+                response = self.client.get("/", {"batch_state": token})
+                self.assertEqual(response.context["batch_state"], token)
+                self.assertEqual(list(response.context["batches"]), expected_batches)
+                self.assertEqual(response.context["current_batch"], expected_current)
+
+    def test_board_unknown_batch_state_falls_back_to_default(self):
+        response = self.client.get("/", {"batch_state": "bogus"})
+        self.assertEqual(response.context["batch_state"], "unarchived")
+        self.assertEqual(list(response.context["batches"]), [self.batch, self.submitted])
+        self.assertContains(response, '<option value="unarchived" selected>')
+
+    def test_board_batch_link_opens_archived_beyond_default(self):
+        response = self.client.get("/", {"batch": self.archived.pk})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["current_batch"], self.archived)
+        self.assertIn(self.archived, response.context["batches"])
+        self.assertContains(response, f'<option value="{self.archived.pk}" selected')
+
+    def test_board_batch_link_confined_to_visible_batches(self):
+        other_group = Group.objects.create(name="乙组")
+        other_batch = Batch.objects.create(name="乙组批次", group=other_group)
+        other_user = User.objects.create_user("wangwu24", password="pw")
+        other_group.user_set.add(other_user)
+        self.client.force_login(other_user)
+        response = self.client.get("/", {"batch": self.archived.pk})
+        self.assertEqual(response.context["current_batch"], other_batch)
+        self.assertNotIn(self.archived, response.context["batches"])
+
+    def test_board_explicit_batch_state_wins_over_batch_link(self):
+        response = self.client.get("/", {"batch_state": "draft", "batch": self.archived.pk})
+        self.assertEqual(response.context["current_batch"], self.batch)
+        self.assertNotIn(self.archived, response.context["batches"])
+
+        response = self.client.get("/", {"batch_state": "archived", "batch": self.batch.pk})
+        self.assertEqual(response.context["current_batch"], self.archived)
+        self.assertEqual(list(response.context["batches"]), [self.archived])
+
+    def test_board_filtered_out_state_shows_entries_only_when_archived_hidden(self):
+        self.submitted.delete()
+        response = self.client.get("/", {"batch_state": "submitted", "q": "打印"})
+        self.assertContains(response, "当前筛选下没有批次")
+        self.assertContains(response, "只看已归档")
+        self.assertContains(response, "查看全部")
+        self.assertContains(response, "batch_state=archived")
+        self.assertContains(response, "batch_state=all")
+        self.assertContains(response, "q=%E6%89%93%E5%8D%B0")
+        # 被筛选隐藏时建批入口仍保留，与既有空状态一致
+        self.assertContains(response, 'id="new-batch-name"')
+
+        self.archived.delete()
+        response = self.client.get("/", {"batch_state": "submitted"})
+        self.assertContains(response, "当前筛选下没有批次")
+        self.assertNotContains(response, "只看已归档")
+        self.assertContains(response, "查看全部")
+
+    def test_board_empty_states_without_batches_unchanged(self):
+        Batch.objects.all().delete()
+        response = self.client.get("/")
+        self.assertContains(response, "还没有报销批次")
+
+        outsider = User.objects.create_user("wangwu24", password="pw")
+        self.client.force_login(outsider)
+        response = self.client.get("/")
+        self.assertContains(response, "尚未分配组")
+
+
+@override_settings(DEEPSEEK_API_KEY="")
 class BatchSelectionTests(SubmissionTestCase):
     """提交批次选择：显式批次、缺省未上报、看板排序与批量页选项。"""
 

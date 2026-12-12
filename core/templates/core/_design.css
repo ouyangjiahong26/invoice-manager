@@ -702,6 +702,14 @@ button.update-notice-close { margin-left: auto; color: var(--muted-foreground-st
 }
 
 .toolbar-item input[type="search"] { min-width: 150px; }
+/* 批次状态决定批次下拉列出哪些批次：两个控件成组，与条目级筛选区分开 */
+.batch-scope {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding-right: 12px;
+  border-right: 1px solid var(--border);
+}
 .spacer { flex: 1; }
 
 .select-col { width: 34px; text-align: center; }
@@ -1794,6 +1802,8 @@ body.inspect-open { overflow: hidden; }
   .board-toolbar { padding: 4px 10px; }
   .board-toolbar .helptext { display: none; }
   .board-toolbar .spacer { display: none; }
+  .batch-scope { border-right: 0; padding-right: 0; flex-wrap: wrap; }
+  .board-toolbar #batch-state-select,
   .board-toolbar #batch-select { max-width: 150px; }
   #search-form { flex: 1 1 90px; min-width: 0; }
   #search-input { width: 100%; min-width: 0; }

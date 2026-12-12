@@ -10,7 +10,7 @@
     <p class="page-desc">
       {% if current_batch %}
         {{ current_batch.group.name }} · {{ current_batch.name }} · {{ current_batch.status_label }}{% if current_batch.is_submitted %} · 结清 {{ current_batch.settled_count }}/{{ current_batch.approved_count }}{% endif %} · 共 {{ summary.total }} 条 · 序号按本批已通过条目连续编号
-      {% elif batch_state %}
+      {% elif batch_state_hides_all %}
         当前筛选下没有批次
       {% else %}
         还没有报销批次
@@ -65,28 +65,22 @@
     <p>先在后台创建组，再创建报销批次。</p>
     <a class="btn" href="/admin/auth/group/add/">去后台建组</a>
   </div>
-{% elif not batches and batch_state %}
+{% elif batch_state_hides_all %}
   <div class="card empty-state">
     <div class="empty-title">当前筛选下没有批次</div>
-    <p>换一个批次状态筛选试试。</p>
-    <a class="btn secondary" href="{% url 'board' %}">显示全部批次</a>
+    <p>批次状态筛选隐藏了全部批次。切换状态，或显示被隐藏的批次。</p>
+    {% if has_hidden_archived %}
+      <a class="btn secondary" href="{{ batch_state_archived_url }}">只看已归档</a>
+    {% endif %}
+    <a class="btn secondary" href="{{ batch_state_all_url }}">查看全部</a>
+    {% if creatable_groups %}{% include "core/_batch_create_empty.html" %}{% endif %}
   </div>
 {% elif not batches %}
   <div class="card empty-state">
     {% if creatable_groups %}
       <div class="empty-title">还没有报销批次</div>
       <p>{% if user.is_staff %}选择组并创建第一个批次，学生提交时可选择本组的未上报批次。{% else %}先创建自己的批次，再提交条目。{% endif %}</p>
-      <form method="post" action="{% url 'batch_add' %}" class="stack">
-        {% csrf_token %}
-        <label for="new-batch-group">组</label>
-        <select id="new-batch-group" name="group" required>
-          {% for group in creatable_groups %}<option value="{{ group.pk }}">{{ group.name }}</option>{% endfor %}
-        </select>
-        <label for="new-batch-name">批次名称</label>
-        <input type="text" id="new-batch-name" name="name" maxlength="100" required
-               placeholder="如：20260924 报销批次">
-        <button type="submit">创建批次</button>
-      </form>
+      {% include "core/_batch_create_empty.html" %}
     {% elif groups %}
       <div class="empty-title">还没有报销批次</div>
       <p>该组还没有报销批次，请联系管理员创建批次后再提交。</p>
@@ -153,25 +147,26 @@
 
 <div class="board-card">
   <div class="board-toolbar">
-    <label class="toolbar-item filter-optional">批次状态
-      <select id="batch-state-select">
-        <option value="">全部</option>
-        {% for value, label in batch_state_choices %}
-          <option value="{{ value }}" {% if batch_state == value %}selected{% endif %}>{{ label }}</option>
-        {% endfor %}
-      </select>
-    </label>
-    <label class="toolbar-item">批次
-      <select id="batch-select">
-        {% for group, group_batches, show_creator in batch_groups %}
-          <optgroup label="{{ group.name }}">
-            {% for b in group_batches %}
-              <option value="{{ b.pk }}" {% if current_batch.pk == b.pk %}selected{% endif %}>{{ b.name }}{% if show_creator and b.created_by %}（{{ b.created_by.get_full_name|default:b.created_by.username }}）{% endif %} · {{ b.status_label }}{% if b.is_submitted and not b.is_archived %} {{ b.settled_count }}/{{ b.approved_count }}{% endif %}</option>
-            {% endfor %}
-          </optgroup>
-        {% endfor %}
-      </select>
-    </label>
+    <div class="batch-scope">
+      <label class="toolbar-item" for="batch-state-select">批次状态
+        <select id="batch-state-select">
+          {% for value, label in batch_state_choices %}
+            <option value="{{ value }}"{% if batch_state == value %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="toolbar-item" for="batch-select">批次
+        <select id="batch-select">
+          {% for group, group_batches, show_creator in batch_groups %}
+            <optgroup label="{{ group.name }}">
+              {% for b in group_batches %}
+                <option value="{{ b.pk }}" {% if current_batch.pk == b.pk %}selected{% endif %}>{{ b.name }}{% if show_creator and b.created_by %}（{{ b.created_by.get_full_name|default:b.created_by.username }}）{% endif %} · {{ b.status_label }}{% if b.is_submitted and not b.is_archived %} {{ b.settled_count }}/{{ b.approved_count }}{% endif %}</option>
+              {% endfor %}
+            </optgroup>
+          {% endfor %}
+        </select>
+      </label>
+    </div>
     <label class="toolbar-item filter-optional">类别
       <select id="category-select">
         <option value="">全部</option>
