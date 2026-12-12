@@ -73,12 +73,22 @@ REFUND_PROMPT = PAYMENT_PROMPT.replace(
     "这是一张退款凭证（支付宝、微信或京东的退款记录或交易详情）。",
 ).replace("amount 为支付金额（元，数字）；", "amount 为退款金额（元，数字）；")
 
-TRANSFER_PROMPT = (
-    "这是一张对公转账凭证（银行转账回单、对公转账记录、企业网银转账详情等）。"
-    "只输出一个 JSON 对象，不要输出任何其他文字或代码围栏，格式："
-    '{"amount": 数字, "paid_on": "转账日期", "items_summary": "收款方与用途摘要"}。'
-    "amount 为转账金额（元，数字），识别不出用 null；paid_on 为转账日期，格式 YYYY-MM-DD，"
-    "取不到用空字符串；items_summary 简述收款方与款项用途。"
+
+def _transfer_prompt(subject):
+    """转账凭证提示词：两类转账凭证字段相同，只有首句描述付款方向。"""
+    return (
+        f"这是一张{subject}。"
+        "只输出一个 JSON 对象，不要输出任何其他文字或代码围栏，格式："
+        '{"amount": 数字, "paid_on": "转账日期", "items_summary": "收款方与用途摘要"}。'
+        "amount 为转账金额（元，数字），识别不出用 null；paid_on 为转账日期，格式 YYYY-MM-DD，"
+        "取不到用空字符串；items_summary 简述收款方与款项用途。"
+    )
+
+
+TRANSFER_PROMPT = _transfer_prompt("对公转账凭证（银行转账回单、对公转账记录、企业网银转账详情等）")
+
+PERSONAL_TRANSFER_PROMPT = _transfer_prompt(
+    "私对公转账凭证（个人账户向单位对公账户转账的银行回单、手机银行转账详情等）"
 )
 
 SUPPORT_PROMPT = (
@@ -111,10 +121,16 @@ ITEM_PROMPT = (
     "items_summary 简述照片中的物品或单据，识别不出用空字符串。"
 )
 
+# 付款凭证类型说明，配对与字段建议的提示词共用，避免漏掉转账类凭证
+PAYMENT_EVIDENCE_KIND_TEXT = (
+    "payment 支付记录 / transfer 对公转账凭证 / personal_transfer 私对公转账凭证"
+)
+
 PROMPTS = {
     "invoice": INVOICE_PROMPT,
     "payment": PAYMENT_PROMPT,
     "transfer": TRANSFER_PROMPT,
+    "personal_transfer": PERSONAL_TRANSFER_PROMPT,
     "refund": REFUND_PROMPT,
     "order": ORDER_PROMPT,
     "support": SUPPORT_PROMPT,
@@ -447,7 +463,7 @@ def _merge_page_results(results, kind=None):
         merged["order_no_repaired"] = True
     # 金额按页合计后再改判：单号与金额分处不同页时也能凑齐，合计口径不受页序影响。
     # 证明材料只在自动判类型时合计（改判为支付记录要用），显式类型保持首页金额
-    if merged_kind in ("payment", "transfer", "refund") or (
+    if merged_kind in ("payment", "transfer", "personal_transfer", "refund") or (
         kind in (None, "detect") and merged_kind == "support"
     ):
         values = [item.get("amount") for item in pages if item.get("amount") is not None]
@@ -579,7 +595,7 @@ def _meaningful(kind, result):
         )
     if kind == "invoice":
         return result.get("invoice_amount") is not None or bool(result.get("invoice_no"))
-    if kind == "transfer":
+    if kind in ("transfer", "personal_transfer"):
         return result.get("amount") is not None or bool(result.get("items_summary"))
     if kind == "support":
         return result.get("amount") is not None or bool(result.get("items_summary"))
@@ -678,7 +694,7 @@ def _parse_fields(content, kind):
         }
     if kind == "item":
         return {"items_summary": _text(data.get("items_summary"))}
-    if kind == "transfer":
+    if kind in ("transfer", "personal_transfer"):
         return {
             "amount": _parse_amount(data.get("amount")),
             "paid_on": _date(data.get("paid_on")),
@@ -857,15 +873,15 @@ def group_suggest(records, evidence=None, existing_groups=None):
     evidence_kinds = {record.get("kind") for record in evidence}
     support_records = "support" in record_kinds
     support_evidence = "support" in evidence_kinds
-    record_kind_text = "invoice 发票 / payment 支付记录 / transfer 对公转账凭证 / refund 退款"
+    record_kind_text = f"invoice 发票 / {PAYMENT_EVIDENCE_KIND_TEXT} / refund 退款"
     if support_records:
         record_kind_text += " / support 证明材料"
     evidence_kind_text = "平台订单截图（kind=order）"
     if support_evidence:
         evidence_kind_text += "与证明材料（kind=support）"
     support_rule = (
-        "records 里的证明材料（kind=support）可以随发票与支付侧一起成组，"
-        "它不计入该组金额，也不改变发票金额与支付侧合计。"
+        "records 里的证明材料（kind=support）可以随发票与付款凭证一起成组，"
+        "它不计入该组金额，也不改变发票金额与付款凭证合计。"
         if support_records
         else ""
     )
@@ -874,16 +890,16 @@ def group_suggest(records, evidence=None, existing_groups=None):
         "amount 为金额，order_no 为平台单号，merchant_no 为商户单号，"
         "remark_order_no 为发票备注单号，invoice_no 为发票号码，handwritten_notes 为手写标注，"
         "filename 为文件名，items_summary 为商品或订单摘要）。"
-        "按单号、金额与常识把能组成一条报销的记录归组：每组至少一张发票（invoice）和一份支付侧"
-        "凭证（payment 支付记录或 transfer 对公转账凭证），退款（refund）挂到对应支付侧所在组。"
-        "一笔支付侧凭证可能对应多张发票（合并下单、分单开票），这些发票与该笔支付侧凭证应归入"
-        "同一组。归组前先核算金额：每组的发票金额合计应与支付侧金额相等，或只差商家优惠、立减"
+        "按单号、金额与常识把能组成一条报销的记录归组：每组至少一张发票（invoice）和一份付款凭证"
+        f"（{PAYMENT_EVIDENCE_KIND_TEXT}），退款（refund）挂到对应付款凭证所在组。"
+        "一笔付款凭证可能对应多张发票（合并下单、分单开票），这些发票与该笔付款凭证应归入"
+        "同一组。归组前先核算金额：每组的发票金额合计应与付款凭证金额相等，或只差商家优惠、立减"
         "造成的小额差异（几元以内），合计对不上的组合不要输出；结合商家、订单号与商品摘要判断"
         "归属。金额与组合对不上、或同金额记录多到无法区分时不要强行分组。"
         f"evidence 是{evidence_kind_text}：不计入金额，也不能放进 groups；"
         "若截图或材料摘要里的商户、金额、时间等信息与某个组属于同一笔消费，可在 attach 里"
         "给出归属建议。证明材料可以挂到只有发票的单边发票组，平台订单截图的目标必须是同时含发票"
-        "与支付侧的组。"
+        "与付款凭证的组。"
         f"{support_rule}"
         "existing_groups 是已配成的组，ids 为成员记录 id，records 为成员摘要。"
         "attach 的 group 必须完整复制目标组在 existing_groups 里的全部 ids，包括组里已有的订单截图"
@@ -956,8 +972,8 @@ def field_suggest(groups, categories):
     if not configured() or not groups or not categories:
         return {}
     prompt = (
-        "以下是若干组报销票据（普通组至少一张发票和一份支付侧凭证，单边发票组至少一张发票，"
-        "可能带平台订单截图；kind：invoice 发票 / payment 支付记录 / transfer 对公转账凭证 / "
+        "以下是若干组报销票据（普通组至少一张发票和一份付款凭证，单边发票组至少一张发票，"
+        f"可能带平台订单截图；kind：invoice 发票 / {PAYMENT_EVIDENCE_KIND_TEXT} / "
         "refund 退款 / order 平台订单截图；amount 为金额；items_summary 为发票商品服务摘要；"
         "invoice_date 为发票开票日期，travel_date 为行程单或车票出行日期，paid_on 为支付交易日期，"
         "departure 与 destination 为出发地与目的地，取不到时为空字符串）。参考类别表，为每组拟一条"

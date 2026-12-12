@@ -2,8 +2,8 @@
 
 纯函数模块：不调 LLM、不碰 Django ORM（Decimal 除外），可独立单测。
 输入 records：[{id, kind, amount, order_no, merchant_no, invoice_no, remark_order_no, file_hash}]，
-kind ∈ invoice/payment/transfer/refund/order/support/item/unknown，amount 为 Decimal/int/float/数字串
-（入口统一转 Decimal，解析失败按 None）。支付记录与对公转账凭证合称支付侧，金额配平、
+kind ∈ invoice/payment/transfer/personal_transfer/refund/order/support/item/unknown，amount 为 Decimal/int/float/数字串
+（入口统一转 Decimal，解析失败按 None）。支付记录与两类转账凭证合称付款凭证，金额配平、
 退款挂组与证明材料命中按同一口径处理。file_hash 为文件字节的 sha256，duplicates() 用它识别
 内容相同的文件，配对规则不使用。多余键（如 items_summary）忽略。
 
@@ -38,8 +38,9 @@ MAX_SUBSET_ROOTS = 15
 
 KIND_INVOICE, KIND_PAYMENT, KIND_REFUND, KIND_ORDER = "invoice", "payment", "refund", "order"
 KIND_TRANSFER, KIND_SUPPORT = "transfer", "support"
-# 支付侧：支付记录与对公转账凭证按同一口径参与金额配平与挂组
-PAYMENT_SIDE_KINDS = (KIND_PAYMENT, KIND_TRANSFER)
+KIND_PERSONAL_TRANSFER = "personal_transfer"
+# 付款凭证：支付记录与两类转账凭证按同一口径参与金额配平与挂组
+PAYMENT_SIDE_KINDS = (KIND_PAYMENT, KIND_TRANSFER, KIND_PERSONAL_TRANSFER)
 
 REASON_NO_PAYMENT = "找不到对应支付记录"
 REASON_NO_INVOICE = "找不到对应发票"
@@ -362,7 +363,7 @@ def _kind_total(members, kind):
 
 
 def _payment_side_total(members):
-    """支付侧合计（支付记录加对公转账凭证）。口径同 _kind_total。"""
+    """付款凭证合计（支付记录加转账凭证）。口径同 _kind_total。"""
     amounts = [
         member.get("amount") for member in members if member.get("kind") in PAYMENT_SIDE_KINDS
     ]

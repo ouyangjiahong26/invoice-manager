@@ -113,6 +113,7 @@ SUGGEST_RECORD_KINDS = (
     Attachment.KIND_INVOICE,
     Attachment.KIND_PAYMENT,
     Attachment.KIND_TRANSFER,
+    Attachment.KIND_PERSONAL_TRANSFER,
     Attachment.KIND_SUPPORT,
 )
 
@@ -191,6 +192,7 @@ UPLOAD_FIELDS = (
     ("invoices", "new_invoice", Attachment.KIND_INVOICE),
     ("payments", "new_payment", Attachment.KIND_PAYMENT),
     ("transfers", "new_transfer", Attachment.KIND_TRANSFER),
+    ("personal_transfers", "new_personal_transfer", Attachment.KIND_PERSONAL_TRANSFER),
     ("refunds", "new_refund", Attachment.KIND_REFUND),
     ("orders", "new_order", Attachment.KIND_ORDER),
     ("supports", "new_support", Attachment.KIND_SUPPORT),
@@ -517,6 +519,7 @@ def _board_rows_and_summary(  # noqa: C901
             "invoice": 0,
             "payment": 0,
             "transfer": 0,
+            "personal_transfer": 0,
             "refund": 0,
             "discount": 0,
             "deduction": 0,
@@ -2602,7 +2605,7 @@ def _solo_groups(unmatched, by_id):
     """未配对发票按发票号码聚成单边发票组（同号重复拍摄同组）。
 
     已挂到单边发票组的平台订单截图与证明材料（unmatched 条目带 attach_to）随该组一起提交，
-    组补齐支付侧附件后再提交。不再留在未配对区。返回 (solo, 剩余 unmatched)。
+    组补齐付款凭证附件后再提交。不再留在未配对区。返回 (solo, 剩余 unmatched)。
     """
     solos, rest = {}, []
     for entry in unmatched:
@@ -2650,7 +2653,7 @@ def _pair_records(records):
     """规则配对 + LLM 兜底 + 单边发票组提取。
 
     返回 (groups, pending, solo, unmatched, by_id, attach)。attach 为平台订单截图与证明材料的
-    归属建议：订单截图的目标为响应 groups 中的发票加支付侧组，证明材料的目标为含发票的组
+    归属建议：订单截图的目标为响应 groups 中的发票加付款凭证组，证明材料的目标为含发票的组
     （含单边发票组），只提示，不自动挂组。
     """
     result = pairing.pair(records)
@@ -3034,7 +3037,7 @@ def item_draft_check(request):
 def batch_submit(request):  # noqa: C901
     """按确认后的分组计划一次性创建待审核条目。文件取自配对会话暂存（ADR-0008）。
 
-    组内必须有支付侧附件（支付记录或对公转账凭证），实付款按填写值校验。单边发票组
+    组内必须有付款凭证附件（支付记录或转账凭证），实付款按填写值校验。单边发票组
     在预览中提示缺付款凭证，补材料后才能提交。单边支付组仍整体拒绝。任一校验失败不建
     任何条目（ADR-0048）。
     """

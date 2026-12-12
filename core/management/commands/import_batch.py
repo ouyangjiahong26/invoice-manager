@@ -14,7 +14,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management.base import BaseCommand, CommandError
 
 from core import pairing, vision
-from core.attachments import build_attachment, decimal_or_none
+from core.attachments import build_attachment, decimal_or_none, missing_transfer_amount_errors
 from core.audit import attachment_entry, current_actor, mark_attachments
 from core.models import Attachment, Batch, Category, Item
 from core.suggest import category_payloads, llm_merge_groups, suggest_member
@@ -238,15 +238,17 @@ class Command(BaseCommand):
                     kind in Attachment.PAYMENT_SIDE_KINDS for kind in kinds
                 ):
                     singles.append(
-                        (note, " / ".join(m["name"] for m in members), "组内缺发票或支付侧附件")
+                        (note, " / ".join(m["name"] for m in members), "组内缺发票或付款凭证")
                     )
                     continue
-                if any(
-                    member["kind"] == Attachment.KIND_TRANSFER and member["amount"] is None
-                    for member in members
-                ):
+                missing_transfer_amounts = missing_transfer_amount_errors(members)
+                if missing_transfer_amounts:
                     singles.append(
-                        (note, " / ".join(m["name"] for m in members), "对公转账凭证缺金额")
+                        (
+                            note,
+                            " / ".join(m["name"] for m in members),
+                            "；".join(missing_transfer_amounts),
+                        )
                     )
                     continue
                 suggestion = suggestions[index] if index < len(suggestions) else None

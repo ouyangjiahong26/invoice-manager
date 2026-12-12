@@ -12,6 +12,27 @@ FILE_KINDS = tuple(kind for kind in KIND_LABELS if kind not in ADJUSTMENT_KINDS)
 AMOUNT_KINDS_ACTUAL = (*Attachment.PAYMENT_SIDE_KINDS, Attachment.KIND_REFUND)
 
 
+def transfer_amount_error(kind):
+    """转账凭证缺金额的提示文案。"""
+    return f"{KIND_LABELS[kind]}缺少金额"
+
+
+def missing_transfer_amount_errors(entries):
+    """一组附件（对象或字典，含 kind 与 amount）里缺少金额的转账凭证提示，按类型各一条。"""
+
+    def value_of(entry, name):
+        return entry.get(name) if isinstance(entry, dict) else getattr(entry, name, None)
+
+    return [
+        transfer_amount_error(kind)
+        for kind in Attachment.TRANSFER_KINDS
+        if any(
+            value_of(entry, "kind") == kind and value_of(entry, "amount") is None
+            for entry in entries
+        )
+    ]
+
+
 def human_size(num_bytes):
     """字节数格式化成人类可读单位，存储报告与清理命令共用。"""
     value = float(num_bytes)
@@ -139,10 +160,10 @@ def build_attachment(kind, upload, fields):
             raise ValueError("金额格式不正确")
         if attachment.amount < 0:
             raise ValueError("金额不能为负")
-    if kind == Attachment.KIND_TRANSFER and attachment.amount is None:
-        raise ValueError("请填写转账金额")
-    if kind == Attachment.KIND_TRANSFER:
-        # 对公转账凭证按支付侧参与金额，但没有平台单号、商户单号与发票号码
+    if kind in Attachment.TRANSFER_KINDS and attachment.amount is None:
+        raise ValueError(transfer_amount_error(kind))
+    if kind in Attachment.TRANSFER_KINDS:
+        # 转账凭证按付款凭证参与金额，但没有平台单号、商户单号与发票号码
         attachment.order_no = ""
         attachment.merchant_no = ""
         attachment.invoice_no = ""

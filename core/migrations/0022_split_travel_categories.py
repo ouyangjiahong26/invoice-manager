@@ -2,7 +2,6 @@
 
 from django.db import migrations
 
-TRAVEL_BATCH = "20261116北京"
 TRAVEL_OLD = "差旅费"
 TRAVEL_RENAMED = "高铁/飞机/火车"
 FALLBACK_DESCRIPTION = "不属于市内交通费、高铁/飞机/火车、订票费、住宿费的差旅支出"
@@ -29,8 +28,8 @@ HISTORY_START = len(STANDARD_CATEGORIES) + 1
 def seed(apps, schema_editor):  # noqa: C901
     """以名称为键幂等写入差旅五类与标准类别顺序。
 
-    改名保留原类别主键与条目外键。差旅费名下出现其他批次或已上报批次时中止，
-    交人工确认映射，不猜测条目归属。历史类别的 order 值不固定，按现有顺序重排。
+    改名保留原类别主键与条目外键。差旅费名下条目分布在多个批次或所属批次已上报时
+    中止，交人工确认映射，不猜测条目归属。历史类别的 order 值不固定，按现有顺序重排。
     """
     Category = apps.get_model("core", "Category")
     Item = apps.get_model("core", "Item")
@@ -42,11 +41,11 @@ def seed(apps, schema_editor):  # noqa: C901
         )
     if old is not None:
         items = list(Item.objects.filter(category=old).select_related("batch"))
-        foreign = sorted({item.batch.name for item in items if item.batch.name != TRAVEL_BATCH})
-        if foreign:
+        batches = sorted({item.batch.name for item in items})
+        if len(batches) > 1:
             raise RuntimeError(
-                f"{TRAVEL_OLD}名下有不在批次 {TRAVEL_BATCH} 的条目，"
-                f"涉及批次：{'、'.join(foreign)}。请人工确认映射后重跑迁移"
+                f"{TRAVEL_OLD}名下的条目分布在多个批次：{'、'.join(batches)}。"
+                "请人工确认映射后重跑迁移"
             )
         if any(item.batch.submitted_at is not None for item in items):
             raise RuntimeError(
