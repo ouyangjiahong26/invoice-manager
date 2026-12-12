@@ -27,9 +27,9 @@ AI 贡献标记：AI 提交的 issue 与 PR 标题以 `[AI Generated][<类型>]`
 
 - 创建：`gh pr create --base main --title "..." --body-file body.md`。正文按 `.github/pull_request_template.md` 的节填写，描述里写 `Fixes #<number>` 会自动关联并关闭 issue。
 - 读状态：`gh pr view <number> --json state,mergeable,statusCheckRollup`。
-- 等评审与检查：`bash docs/agents/pr-status.sh <编号> all`，不要用 `gh pr checks <编号> --watch`，原因见“等待评审与检查”。`gh pr checks <编号>` 只反映 PR 页面上可见的检查。
+- 等评审与检查：先 `bash docs/agents/pr-status.sh <编号> review`，评审到达即退出；再对同一 head 跑 `bash docs/agents/pr-status.sh <编号> checks`。不要用 `all`，也不要用 `gh pr checks <编号> --watch`，原因见“等待评审与检查”。`gh pr checks <编号>` 只反映 PR 页面上可见的检查。
 - 评论、评审、打标签：`gh pr comment`、`gh pr review --approve|--request-changes`、`gh pr edit --add-label`。
-- 分支落后时先更新再重走评审：`gh pr update-branch <编号>`，随后 `bash docs/agents/pr-status.sh <编号> all`。更新分支是向 PR 分支推送，旧的批准会失效。
+- 分支落后时先更新再重走评审：`gh pr update-branch <编号>`，随后按上一行两段式重跑 `review` 与 `checks`。更新分支是向 PR 分支推送，旧的批准会失效。
 - 合并（squash）：
 
   ```bash
@@ -80,7 +80,7 @@ bash docs/agents/pr-status.sh <编号> all      # 先评审后检查，同一个
 两处查询都不依赖本地窗口大小，避免“运行或评审一多就查不到”：
 
 - 评审走 `ci/bot-review.sh`，按 bot 用户名与 `commit_id` 过滤，`--paginate` 逐页读完全部评审，取最后一条算数的。
-- 派发的 CI 运行按 `head_sha` 与 `event=workflow_dispatch` 向 `actions/runs` 查询，再按 `path` 选出 `ci.yml`，不用 `gh run list` 的最近窗口。
+- 派发的 CI 运行按 `head_sha` 与 `event=workflow_dispatch` 向 `actions/runs` 查询，再按 `path` 选出 `ci.yml`，不用 `gh run list` 的最近窗口。这一条是服务端过滤、单页上限 100 条；同一提交的派发运行远少于该上限，没有翻页。
 
 ### 合并前的会话
 

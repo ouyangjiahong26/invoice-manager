@@ -7,7 +7,7 @@
 # review-gate creates after approval, then reads that commit's check runs for
 # the required jobs.
 #
-# Usage: pr-status.sh <PR number> [review|checks|all] [interval seconds] [timeout seconds]
+# Usage: pr-status.sh <PR number> [review|checks|run|all] [interval seconds] [timeout seconds]
 #
 # 交付时机：一个进程只有在退出时才把结论交回调用方。all 把评审与检查串在同一个
 # 进程里，评审结论要等 CI 跑完才随进程一起交付，看起来像“bot 回复没被收到”。
@@ -24,12 +24,12 @@ bot_review="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/ci/bot-review.sh
 required=(lint check test)
 
 if [[ ! "$pr" =~ ^[0-9]+$ ]]; then
-  echo "Usage: $0 <PR number> [review|checks|all] [interval seconds] [timeout seconds]" >&2
+  echo "Usage: $0 <PR number> [review|checks|run|all] [interval seconds] [timeout seconds]" >&2
   exit 2
 fi
 case "$mode" in
-  review|checks|all) ;;
-  *) echo "mode must be review, checks, or all" >&2; exit 2 ;;
+  review|checks|all|run) ;;
+  *) echo "mode must be review, checks, run, or all" >&2; exit 2 ;;
 esac
 
 deadline=$(( $(date +%s) + timeout_s ))
@@ -80,7 +80,8 @@ wait_review() {
 }
 
 # `gh run list` 只回最近若干条，运行一多就会把某次派发挤出窗口，看起来像“查不到”。
-# 改成按 head SHA 直接查，服务端过滤与分页都不依赖本地窗口大小。
+# 改成按 head SHA 在服务端过滤，单页上限 100 条：同一提交的派发运行远少于该上限，
+# 不翻页。
 ci_run_for_head() {
   gh api "repos/$repo/actions/runs?head_sha=$1&event=workflow_dispatch&per_page=100" \
     --jq '[.workflow_runs[] | select(.path == ".github/workflows/ci.yml")] | sort_by(.created_at) | last | .id // empty'
@@ -170,6 +171,12 @@ wait_checks() {
 case "$mode" in
   review) wait_review ;;
   checks) wait_checks ;;
+  run)
+    # 打印当前 head 的派发 ci.yml 运行编号，没有则输出空并返回 0。
+    # 不等待，供排查“查不到派发运行”与自测使用。
+    run_head=$(head_sha) || exit 1
+    ci_run_for_head "$run_head"
+    ;;
   all)
     # 评审通过后先输出一行提示再等检查：进程此时还没退出，但日志已能看出评审已到
     wait_review || exit 1
