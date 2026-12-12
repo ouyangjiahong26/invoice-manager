@@ -12137,6 +12137,8 @@ class BoardBatchStateTests(SubmissionTestCase):
         self.assertContains(response, "batch_state=archived")
         self.assertContains(response, "batch_state=all")
         self.assertContains(response, "q=%E6%89%93%E5%8D%B0")
+        # 被筛选隐藏时建批入口仍保留，与既有空状态一致
+        self.assertContains(response, 'id="new-batch-name"')
 
         self.archived.delete()
         response = self.client.get("/", {"batch_state": "submitted"})

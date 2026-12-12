@@ -1802,7 +1802,7 @@ body.inspect-open { overflow: hidden; }
   .board-toolbar { padding: 4px 10px; }
   .board-toolbar .helptext { display: none; }
   .board-toolbar .spacer { display: none; }
-  .batch-scope { border-right: 0; padding-right: 0; }
+  .batch-scope { border-right: 0; padding-right: 0; flex-wrap: wrap; }
   .board-toolbar #batch-state-select,
   .board-toolbar #batch-select { max-width: 150px; }
   #search-form { flex: 1 1 90px; min-width: 0; }

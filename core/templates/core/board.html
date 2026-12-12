@@ -73,23 +73,14 @@
       <a class="btn secondary" href="{{ batch_state_archived_url }}">只看已归档</a>
     {% endif %}
     <a class="btn secondary" href="{{ batch_state_all_url }}">查看全部</a>
+    {% if creatable_groups %}{% include "core/_batch_create_empty.html" %}{% endif %}
   </div>
 {% elif not batches %}
   <div class="card empty-state">
     {% if creatable_groups %}
       <div class="empty-title">还没有报销批次</div>
       <p>{% if user.is_staff %}选择组并创建第一个批次，学生提交时可选择本组的未上报批次。{% else %}先创建自己的批次，再提交条目。{% endif %}</p>
-      <form method="post" action="{% url 'batch_add' %}" class="stack">
-        {% csrf_token %}
-        <label for="new-batch-group">组</label>
-        <select id="new-batch-group" name="group" required>
-          {% for group in creatable_groups %}<option value="{{ group.pk }}">{{ group.name }}</option>{% endfor %}
-        </select>
-        <label for="new-batch-name">批次名称</label>
-        <input type="text" id="new-batch-name" name="name" maxlength="100" required
-               placeholder="如：20260924 报销批次">
-        <button type="submit">创建批次</button>
-      </form>
+      {% include "core/_batch_create_empty.html" %}
     {% elif groups %}
       <div class="empty-title">还没有报销批次</div>
       <p>该组还没有报销批次，请联系管理员创建批次后再提交。</p>
