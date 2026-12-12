@@ -12,7 +12,7 @@ Django 6.1 项目，项目配置包 `config`，唯一 app `core`，全函数视�
 
 ```
 浏览器 ──登录──> core.views（函数视图）
-  │                     ├─ board：按本组批次展示表格视图（序号=导出序号，?batch=&batch_state=&status=&settlement=&category=&payer=&q= 筛选）
+  │                     ├─ board：按本组批次展示表格视图（序号=导出序号，?batch=&batch_state=（unarchived、draft、submitted、archived、all，缺省或无法识别时取默认组合 unarchived）&status=&settlement=&category=&payer=&q= 筛选）
   │                     ├─ item_create/item_update/item_panel：侧边栏新建/编辑（ItemPanelForm + 多附件上传 invoices/payments/transfers/personal_transfers/refunds/orders/supports/items），新建时提交到指定批次，未指定则取最近未上报批次，侧边栏显示目标批次；保存后条目或拆分组必须至少有一份付款凭证附件（支付记录、对公转账凭证或私对公转账凭证），否则拒绝，见 ADR-0048；付款人姓名与账号全员可填，留空或填本人姓名按提交者本人记账（ADR-0054）；识别发票后可点采用服务端给的明细与类别建议
   │                     ├─ item_split：未上报批次按发票拆成两条目，实付按发票净额（发票合计减优惠加扣款）比例分摊，绑定到被移出发票的调整随发票移动，两条目共享 split_group，校验按组汇总
   │                     ├─ item_field_update/item_bulk_category/item_reorder/batch_add/batch_report/batch_withdraw/batch_unarchive：表格行内单字段保存 / 批量改类别（整批可编辑才执行，落到目标类别末尾） / staff 类别内拖拽调序 / staff 或自助组成员选组建批 / 上报批次 / 撤回上报 / 解除归档
