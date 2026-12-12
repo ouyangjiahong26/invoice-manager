@@ -68,12 +68,34 @@ bot 批准当前 head 后，`review-gate` 工作流在 PR head 分支上派发 `
 用 `docs/agents/pr-status.sh` 等待：
 
 ```bash
-bash docs/agents/pr-status.sh <编号> review   # 等当前 head 的 bot 评审
+bash docs/agents/pr-status.sh <编号> review   # 等当前 head 的 bot 评审，评审一到就退出
 bash docs/agents/pr-status.sh <编号> checks   # 等派发的 ci.yml 与三个必需检查
-bash docs/agents/pr-status.sh <编号> all      # 先评审后检查，默认
+bash docs/agents/pr-status.sh <编号> all      # 先评审后检查，同一个进程
 ```
 
+分两段调用，不用 `all`。调用方只有在进程退出时才拿到结论，`all` 把评审与检查串在同一个进程里，bot 的结论要等 CI 跑完才随进程一起交回，表现为“bot 早已回复却迟迟没收到”。先跑 `review`，它在评审到达的那一刻退出；再对同一个 head 跑 `checks`。
+
 退出码 0 表示齐备，1 表示阻塞或失败，124 表示超时。bot 提交 `CHANGES_REQUESTED` 时输出评审正文。脚本默认每 20 秒轮询一次，总超时 30 分钟，可用位置参数改。等待期间 head 变化时，脚本自动改等新 head，不按旧 head 报成功。
+
+两处查询都不依赖本地窗口大小，避免“运行或评审一多就查不到”：
+
+- 评审走 `ci/bot-review.sh`，按 bot 用户名与 `commit_id` 过滤，`--paginate` 逐页读完全部评审，取最后一条算数的。
+- 派发的 CI 运行按 `head_sha` 与 `event=workflow_dispatch` 向 `actions/runs` 查询，再按 `path` 选出 `ci.yml`，不用 `gh run list` 的最近窗口。
+
+### 合并前的会话
+
+`main` 的规则集要求评审会话全部解决，未解决时会阻止合并并提示 `A conversation must be resolved before this pull request can be merged.`。bot 提交评审时不解决自己新开的建议会话，下一轮评审不再报出时才由它标为已解决；采纳或驳回意见后由作者本轮解决，不留到下一轮。
+
+```bash
+# 列出未解决的会话
+gh api graphql -f query='query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100){nodes{id,isResolved,comments(first:1){nodes{path,author{login}}}}}}}}' \
+  -F owner=<所有者> -F name=<仓库> -F number=<编号>
+
+# 逐条解决：回复依据之后用会话 id 调这个名字的 mutation
+gh api graphql -f query='mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{isResolved}}}' -f id=<会话 id>
+```
+
+解决前先在该会话里回复：采纳的写明改了哪里，驳回的写明依据。会话只标为已解决不算回复。
 
 ## CI 与检查
 
