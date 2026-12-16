@@ -221,6 +221,7 @@
   {% if selectable_count %}
   <div class="bulk-bar" id="bulk-bar" hidden>
     <span id="bulk-count">已选 0 条</span>
+    {% if not current_batch.is_submitted %}
     <select id="bulk-category" aria-label="目标类别">
       <option value="">改类别…</option>
       {% for c in categories %}<option value="{{ c.pk }}">{{ c.name }}</option>{% endfor %}
@@ -231,6 +232,10 @@
     <button type="button" class="secondary small" id="bulk-approve" disabled>批量通过</button>
     {% endif %}
     <button type="button" class="danger small" id="bulk-delete" disabled>删除选中</button>
+    {% endif %}
+    {% if settleable_count %}
+    <button type="button" class="secondary small" id="bulk-settlement" disabled>批量结算</button>
+    {% endif %}
     <button type="button" class="secondary small" id="bulk-clear">取消选择</button>
   </div>
   {% endif %}
@@ -258,7 +263,7 @@
             data-category-id="{{ row.item.category_id }}" data-owner-id="{{ row.item.owner_id|default:'' }}"
             data-payer-key="{{ row.payer_key }}" data-payer-name="{{ row.item.payer_name }}"
             data-status="{{ row.item.status }}" data-settlement="{{ row.item.settlement_status }}"
-            data-split-count="{{ row.split_count }}" data-split-group="{{ row.item.split_group }}"{% if row.reviewable %} data-reviewable="1"{% endif %}{% if row.can_delete %} data-deletable="1"{% endif %}{% if row.can_edit %} data-editable="1"{% endif %}>
+            data-split-count="{{ row.split_count }}" data-split-group="{{ row.item.split_group }}"{% if row.reviewable %} data-reviewable="1"{% endif %}{% if row.can_delete %} data-deletable="1"{% endif %}{% if row.can_edit %} data-editable="1"{% endif %}{% if row.settleable %} data-settleable="1"{% endif %}>
           {% if user.is_staff and not current_batch.is_submitted %}<td class="drag-handle" title="拖拽调整类别内顺序">⋮⋮</td>{% endif %}
           <td class="select-col">{% if row.selectable %}<label class="row-select-wrap"><input type="checkbox" class="row-select" value="{{ row.item.pk }}" aria-label="选择 {{ row.item.title }}"></label>{% endif %}</td>
           <td class="num seq" data-label="序号">{{ row.seq|default_if_none:"—" }}</td>
@@ -353,6 +358,7 @@
     urls: {
       itemBulkCategory: "{% url 'item_bulk_category' %}",
       itemBulkReview: "{% url 'item_bulk_review' %}",
+      itemBulkSettlement: "{% url 'item_bulk_settlement' %}",
       itemBulkDelete: "{% url 'item_bulk_delete' %}",
       itemDraftCheck: "{% url 'item_draft_check' %}",
       itemPrefill: "{% url 'item_prefill' %}",
@@ -393,6 +399,7 @@
     <label id="settlement-group-row" class="checkline" hidden><input type="checkbox" id="settlement-apply-group" checked> 同时应用到同组另外 <span id="settlement-group-count"></span> 条</label>
     <label for="settlement-status">结算状态</label>
     <select id="settlement-status">
+      <option value="" disabled>请选择结算状态</option>
       {% for value, label in settlement_choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
     </select>
     <label for="settlement-paid-on" id="settlement-date-row">到账日期</label>

@@ -15520,6 +15520,514 @@ class SettlementTests(SubmissionTestCase):
         self.assertNotIn(dropped.title, titles)
 
 
+class BulkSettlementTests(SubmissionTestCase):
+    """批量结算：同一批条目整批校验，共享写入与一次自动归档。"""
+
+    url = "/items/bulk-settlement/"
+
+    def setUp(self):
+        super().setUp()
+        self.batch = Batch.objects.create(
+            name="202512 已上报批",
+            group=self.group,
+            submitted_at=timezone.now(),
+            submitted_by=self.staff,
+        )
+        self.first = self._bulk_item("版面费")
+        self.second = self._bulk_item("办公用品")
+
+    def _bulk_item(self, title, **overrides):
+        values = {
+            "owner": self.student,
+            "payer_name": "张三",
+            "uploaded_by": self.student,
+            "batch": self.batch,
+            "category": self.category,
+            "title": title,
+            "actual_amount": Decimal("10.00"),
+            "position": Item.next_position(),
+            "status": Item.STATUS_APPROVED,
+        }
+        values.update(overrides)
+        return Item.objects.create(**values)
+
+    def _bulk(self, payload):
+        return self.client.post(self.url, data=json.dumps(payload), content_type="application/json")
+
+    def _number_attachments(self, item, invoice_no, order_no):
+        Attachment.objects.create(
+            item=item, kind=Attachment.KIND_INVOICE, invoice_no=invoice_no, amount="10.00"
+        )
+        Attachment.objects.create(
+            item=item, kind=Attachment.KIND_PAYMENT, order_no=order_no, amount="10.00"
+        )
+
+    def test_paid_requires_valid_date_without_writes(self):
+        self.client.force_login(self.staff)
+        missing = self._bulk(
+            {
+                "ids": [self.first.pk, self.second.pk],
+                "status": Item.SETTLEMENT_PAID,
+            }
+        )
+        self.assertEqual(missing.status_code, 400)
+        self.assertIn("到账日期", missing.json()["error"])
+        invalid = self._bulk(
+            {
+                "ids": [self.first.pk, self.second.pk],
+                "status": Item.SETTLEMENT_PAID,
+                "paid_on": "2026-13-40",
+            }
+        )
+        self.assertEqual(invalid.status_code, 400)
+        self.assertIn("格式无效", invalid.json()["error"])
+        for item in (self.first, self.second):
+            item.refresh_from_db()
+            self.assertEqual(item.settlement_status, Item.SETTLEMENT_UNSETTLED)
+            self.assertIsNone(item.paid_on)
+
+    def test_returned_and_dropped_require_reason_with_length_limit(self):
+        self.client.force_login(self.staff)
+        missing = self._bulk(
+            {
+                "ids": [self.first.pk],
+                "status": Item.SETTLEMENT_RETURNED,
+                "reason": "   ",
+            }
+        )
+        self.assertEqual(missing.status_code, 400)
+        self.assertIn("须填写原因", missing.json()["error"])
+        too_long = self._bulk(
+            {
+                "ids": [self.first.pk],
+                "status": Item.SETTLEMENT_DROPPED,
+                "reason": "不" * 201,
+            }
+        )
+        self.assertEqual(too_long.status_code, 400)
+        self.assertIn("最多 200 字", too_long.json()["error"])
+        invalid_status = self._bulk({"ids": [self.first.pk], "status": "unknown", "reason": "原因"})
+        self.assertEqual(invalid_status.status_code, 400)
+        self.assertIn("结算状态无效", invalid_status.json()["error"])
+        for item in (self.first, self.second):
+            item.refresh_from_db()
+            self.assertEqual(item.settlement_status, Item.SETTLEMENT_UNSETTLED)
+            self.assertEqual(item.settlement_reason, "")
+
+    def test_pending_item_rejects_whole_selection(self):
+        pending = self._bulk_item("待审核", status=Item.STATUS_PENDING)
+        self.client.force_login(self.staff)
+        response = self._bulk(
+            {
+                "ids": [self.first.pk, pending.pk],
+                "status": Item.SETTLEMENT_PAID,
+                "paid_on": "2026-12-01",
+            }
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("只有已通过条目参与结算", response.json()["error"])
+        for item in (self.first, pending):
+            item.refresh_from_db()
+            self.assertEqual(item.settlement_status, Item.SETTLEMENT_UNSETTLED)
+        self.batch.refresh_from_db()
+        self.assertIsNone(self.batch.archived_at)
+
+    def test_unauthorized_item_rejects_whole_selection(self):
+        for item in (self.first, self.second):
+            item.settlement_status = Item.SETTLEMENT_RETURNED
+            item.settlement_reason = "财务退回"
+            item.save(update_fields=["settlement_status", "settlement_reason"])
+        self.second.uploaded_by = self.student_b
+        self.second.save(update_fields=["uploaded_by"])
+        self.client.force_login(self.student)
+        response = self._bulk(
+            {
+                "ids": [self.first.pk, self.second.pk],
+                "status": Item.SETTLEMENT_DROPPED,
+                "reason": "不再申请",
+            }
+        )
+        self.assertEqual(response.status_code, 403)
+        for item in (self.first, self.second):
+            item.refresh_from_db()
+            self.assertEqual(item.settlement_status, Item.SETTLEMENT_RETURNED)
+        self.batch.refresh_from_db()
+        self.assertIsNone(self.batch.archived_at)
+
+    def test_duplicate_reentry_rejects_whole_selection_without_partial_write(self):
+        for item in (self.first, self.second):
+            item.settlement_status = Item.SETTLEMENT_RETURNED
+            item.settlement_reason = "财务退回"
+            item.save(update_fields=["settlement_status", "settlement_reason"])
+        self._number_attachments(self.first, "12345678", "20" + "8" * 26)
+        other_batch = Batch.objects.create(name="另一批", group=self.group)
+        other = self._bulk_item("另一批条目", batch=other_batch)
+        self._number_attachments(other, "12345678", "20" + "9" * 26)
+        item_pks = [self.first.pk, self.second.pk]
+        before_updates = AuditLog.objects.filter(item_pk__in=item_pks, action="update").count()
+        self.client.force_login(self.staff)
+        response = self._bulk({"ids": item_pks, "status": Item.SETTLEMENT_UNSETTLED})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("无法恢复导出", response.json()["error"])
+        for item in (self.first, self.second):
+            item.refresh_from_db()
+            self.assertEqual(item.settlement_status, Item.SETTLEMENT_RETURNED)
+            self.assertIsNone(item.paid_on)
+        self.assertEqual(
+            AuditLog.objects.filter(item_pk__in=item_pks, action="update").count(),
+            before_updates,
+        )
+
+    def test_archived_and_unsubmitted_batches_reject_bulk_settlement(self):
+        self.client.force_login(self.staff)
+        self.batch.archived_at = timezone.now()
+        self.batch.save(update_fields=["archived_at"])
+        archived = self._bulk(
+            {
+                "ids": [self.first.pk, self.second.pk],
+                "status": Item.SETTLEMENT_PAID,
+                "paid_on": "2026-12-01",
+            }
+        )
+        self.assertEqual(archived.status_code, 400)
+        self.assertIn("已归档", archived.json()["error"])
+        draft_batch = Batch.objects.create(name="未上报批", group=self.group)
+        draft = self._bulk_item("未上报条目", batch=draft_batch)
+        unsubmitted = self._bulk(
+            {
+                "ids": [draft.pk],
+                "status": Item.SETTLEMENT_PAID,
+                "paid_on": "2026-12-01",
+            }
+        )
+        self.assertEqual(unsubmitted.status_code, 400)
+        self.assertIn("尚未上报", unsubmitted.json()["error"])
+        for item in (self.first, self.second, draft):
+            item.refresh_from_db()
+            self.assertEqual(item.settlement_status, Item.SETTLEMENT_UNSETTLED)
+
+    def test_cross_batch_and_missing_item_reject_whole_selection(self):
+        other_batch = Batch.objects.create(
+            name="另一已上报批",
+            group=self.group,
+            submitted_at=timezone.now(),
+            submitted_by=self.staff,
+        )
+        other = self._bulk_item("别批条目", batch=other_batch)
+        self.client.force_login(self.staff)
+        crossed = self._bulk(
+            {
+                "ids": [self.first.pk, other.pk],
+                "status": Item.SETTLEMENT_PAID,
+                "paid_on": "2026-12-01",
+            }
+        )
+        self.assertEqual(crossed.status_code, 400)
+        self.assertIn("同一批次", crossed.json()["error"])
+        missing = self._bulk(
+            {
+                "ids": [self.first.pk, 999999],
+                "status": Item.SETTLEMENT_PAID,
+                "paid_on": "2026-12-01",
+            }
+        )
+        self.assertEqual(missing.status_code, 400)
+        self.assertIn("不存在", missing.json()["error"])
+        for item in (self.first, other):
+            item.refresh_from_db()
+            self.assertEqual(item.settlement_status, Item.SETTLEMENT_UNSETTLED)
+
+    def test_reentry_allows_shared_payment_group_payment_number(self):
+        for item in (self.first, self.second):
+            item.settlement_status = Item.SETTLEMENT_RETURNED
+            item.settlement_reason = "财务退回"
+            item.shared_payment_group = "pay-reentry"
+            item.save(
+                update_fields=["settlement_status", "settlement_reason", "shared_payment_group"]
+            )
+        self._number_attachments(self.first, "12345678", "20" + "8" * 26)
+        self._number_attachments(self.second, "87654321", "20" + "8" * 26)
+        self.client.force_login(self.staff)
+        response = self._bulk(
+            {"ids": [self.first.pk, self.second.pk], "status": Item.SETTLEMENT_UNSETTLED}
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json(), {"ok": True, "updated": 2, "archived": False})
+        for item in (self.first, self.second):
+            item.refresh_from_db()
+            self.assertEqual(item.settlement_status, Item.SETTLEMENT_UNSETTLED)
+
+    def test_split_group_selection_updates_whole_group_and_archives_once(self):
+        for item in (self.first, self.second):
+            item.split_group = "split-bulk"
+            item.save(update_fields=["split_group"])
+        self.client.force_login(self.staff)
+        response = self._bulk(
+            {
+                "ids": [self.first.pk],
+                "status": Item.SETTLEMENT_PAID,
+                "paid_on": "2026-12-01",
+            }
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json(), {"ok": True, "updated": 2, "archived": True})
+        for item in (self.first, self.second):
+            item.refresh_from_db()
+            self.assertEqual(item.settlement_status, Item.SETTLEMENT_PAID)
+            self.assertEqual(item.paid_on.isoformat(), "2026-12-01")
+        self.batch.refresh_from_db()
+        self.assertIsNotNone(self.batch.archived_at)
+        self.assertEqual(self.batch.logs.filter(action="archive").count(), 1)
+
+    def test_split_group_pending_sibling_rejects_whole_selection(self):
+        self.first.split_group = "split-bulk"
+        self.first.save(update_fields=["split_group"])
+        self.second.split_group = "split-bulk"
+        self.second.status = Item.STATUS_PENDING
+        self.second.save(update_fields=["split_group", "status"])
+        self.client.force_login(self.staff)
+        response = self._bulk(
+            {
+                "ids": [self.first.pk],
+                "status": Item.SETTLEMENT_PAID,
+                "paid_on": "2026-12-01",
+            }
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("只有已通过条目参与结算", response.json()["error"])
+        self.first.refresh_from_db()
+        self.second.refresh_from_db()
+        self.assertEqual(self.first.settlement_status, Item.SETTLEMENT_UNSETTLED)
+        self.assertEqual(self.second.settlement_status, Item.SETTLEMENT_UNSETTLED)
+        self.batch.refresh_from_db()
+        self.assertIsNone(self.batch.archived_at)
+
+    def test_shared_payment_group_does_not_settle_unselected_sibling(self):
+        for item in (self.first, self.second):
+            item.shared_payment_group = "pay-bulk"
+            item.save(update_fields=["shared_payment_group"])
+        self.client.force_login(self.staff)
+        response = self._bulk(
+            {
+                "ids": [self.first.pk],
+                "status": Item.SETTLEMENT_PAID,
+                "paid_on": "2026-12-01",
+            }
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json(), {"ok": True, "updated": 1, "archived": False})
+        self.first.refresh_from_db()
+        self.second.refresh_from_db()
+        self.assertEqual(self.first.settlement_status, Item.SETTLEMENT_PAID)
+        self.assertEqual(self.second.settlement_status, Item.SETTLEMENT_UNSETTLED)
+        self.batch.refresh_from_db()
+        self.assertIsNone(self.batch.archived_at)
+
+    def test_bulk_settlement_does_not_archive_until_last_item_settled(self):
+        self.client.force_login(self.staff)
+        first = self._bulk(
+            {
+                "ids": [self.first.pk],
+                "status": Item.SETTLEMENT_PAID,
+                "paid_on": "2026-12-01",
+            }
+        )
+        self.assertEqual(first.status_code, 200, first.content)
+        self.assertFalse(first.json()["archived"])
+        self.batch.refresh_from_db()
+        self.assertIsNone(self.batch.archived_at)
+        second = self._bulk(
+            {"ids": [self.second.pk], "status": Item.SETTLEMENT_DROPPED, "reason": "不再申请"}
+        )
+        self.assertEqual(second.status_code, 200, second.content)
+        self.assertTrue(second.json()["archived"])
+        self.batch.refresh_from_db()
+        self.assertIsNotNone(self.batch.archived_at)
+        self.assertEqual(self.batch.logs.filter(action="archive").count(), 1)
+
+    def test_reentry_rejects_duplicates_among_selected_items_without_writes(self):
+        for item in (self.first, self.second):
+            item.settlement_status = Item.SETTLEMENT_RETURNED
+            item.settlement_reason = "财务退回"
+            item.save(update_fields=["settlement_status", "settlement_reason"])
+        self._number_attachments(self.first, "12345678", "20" + "8" * 26)
+        self._number_attachments(self.second, "12345678", "20" + "9" * 26)
+        item_pks = [self.first.pk, self.second.pk]
+        before_updates = AuditLog.objects.filter(item_pk__in=item_pks, action="update").count()
+        self.client.force_login(self.staff)
+        response = self._bulk({"ids": item_pks, "status": Item.SETTLEMENT_UNSETTLED})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("无法恢复导出", response.json()["error"])
+        for item in (self.first, self.second):
+            item.refresh_from_db()
+            self.assertEqual(item.settlement_status, Item.SETTLEMENT_RETURNED)
+        self.assertEqual(
+            AuditLog.objects.filter(item_pk__in=item_pks, action="update").count(),
+            before_updates,
+        )
+
+    def test_board_offers_checkboxes_and_bulk_settlement_for_settleable_rows(self):
+        pending = self._bulk_item("待审核", status=Item.STATUS_PENDING)
+        self.client.force_login(self.staff)
+        response = self.client.get("/", {"batch": self.batch.pk})
+        rows = {row["item"].pk: row for row in response.context["rows"]}
+        for item in (self.first, self.second):
+            self.assertTrue(rows[item.pk]["settleable"])
+            self.assertTrue(rows[item.pk]["selectable"])
+        self.assertFalse(rows[pending.pk]["settleable"])
+        self.assertFalse(rows[pending.pk]["selectable"])
+        self.assertEqual(response.context["settleable_count"], 2)
+        self.assertContains(response, 'id="bulk-settlement"')
+        self.assertContains(response, 'data-settleable="1"', count=2)
+        self.assertContains(response, 'class="row-select"', count=2)
+
+    def test_board_hides_bulk_settlement_outside_submitted_unarchived_batches(self):
+        draft_batch = Batch.objects.create(name="未上报批", group=self.group)
+        draft = self._bulk_item("未上报条目", batch=draft_batch)
+        self.client.force_login(self.staff)
+        unsubmitted = self.client.get("/", {"batch": draft_batch.pk})
+        draft_row = next(row for row in unsubmitted.context["rows"] if row["item"].pk == draft.pk)
+        self.assertFalse(draft_row["settleable"])
+        self.assertNotContains(unsubmitted, 'id="bulk-settlement"')
+        self.batch.archived_at = timezone.now()
+        self.batch.save(update_fields=["archived_at"])
+        archived = self.client.get("/", {"batch": self.batch.pk})
+        self.assertNotContains(archived, 'id="bulk-settlement"')
+        self.assertNotContains(archived, 'class="row-select"')
+
+    def test_board_select_all_scope_follows_filtered_rows(self):
+        self.first.settlement_status = Item.SETTLEMENT_RETURNED
+        self.first.settlement_reason = "财务退回"
+        self.first.save(update_fields=["settlement_status", "settlement_reason"])
+        self.second.settlement_status = Item.SETTLEMENT_PAID
+        self.second.paid_on = date(2026, 12, 1)
+        self.second.save(update_fields=["settlement_status", "paid_on"])
+        self.client.force_login(self.staff)
+        response = self.client.get(
+            "/", {"batch": self.batch.pk, "settlement": Item.SETTLEMENT_RETURNED}
+        )
+        self.assertEqual([row["item"].pk for row in response.context["rows"]], [self.first.pk])
+        self.assertEqual(response.context["selectable_count"], 1)
+        self.assertEqual(response.context["settleable_count"], 1)
+        self.assertContains(response, 'class="row-select"', count=1)
+        self.assertContains(response, 'id="select-all"')
+
+    def test_non_admin_board_selects_returned_items_they_can_settle(self):
+        self.first.settlement_status = Item.SETTLEMENT_RETURNED
+        self.first.settlement_reason = "财务退回"
+        self.first.save(update_fields=["settlement_status", "settlement_reason"])
+        self.second.settlement_status = Item.SETTLEMENT_PAID
+        self.second.paid_on = date(2026, 12, 1)
+        self.second.save(update_fields=["settlement_status", "paid_on"])
+        self.client.force_login(self.student)
+        response = self.client.get("/", {"batch": self.batch.pk})
+        rows = {row["item"].pk: row for row in response.context["rows"]}
+        self.assertTrue(rows[self.first.pk]["settleable"])
+        self.assertTrue(rows[self.first.pk]["selectable"])
+        self.assertFalse(rows[self.first.pk]["can_settle"])
+        self.assertFalse(rows[self.second.pk]["settleable"])
+        self.assertContains(response, 'id="bulk-settlement"')
+        self.assertContains(response, 'class="row-select"', count=1)
+
+    def test_non_staff_cannot_bulk_mark_paid_or_returned(self):
+        self.client.force_login(self.student)
+        paid = self._bulk(
+            {
+                "ids": [self.first.pk, self.second.pk],
+                "status": Item.SETTLEMENT_PAID,
+                "paid_on": "2026-12-01",
+            }
+        )
+        self.assertEqual(paid.status_code, 403)
+        returned = self._bulk(
+            {
+                "ids": [self.first.pk, self.second.pk],
+                "status": Item.SETTLEMENT_RETURNED,
+                "reason": "财务退回",
+            }
+        )
+        self.assertEqual(returned.status_code, 403)
+        for item in (self.first, self.second):
+            item.refresh_from_db()
+            self.assertEqual(item.settlement_status, Item.SETTLEMENT_UNSETTLED)
+        self.assertFalse(
+            AuditLog.objects.filter(
+                item_pk__in=[self.first.pk, self.second.pk], action="update"
+            ).exists()
+        )
+
+    def test_uploader_can_bulk_drop_own_returned_items(self):
+        for item in (self.first, self.second):
+            item.settlement_status = Item.SETTLEMENT_RETURNED
+            item.settlement_reason = "财务退回"
+            item.save(update_fields=["settlement_status", "settlement_reason"])
+        self.client.force_login(self.student)
+        response = self._bulk(
+            {
+                "ids": [self.first.pk, self.second.pk],
+                "status": Item.SETTLEMENT_DROPPED,
+                "reason": "不再申请",
+            }
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json(), {"ok": True, "updated": 2, "archived": True})
+        for item in (self.first, self.second):
+            item.refresh_from_db()
+            self.assertEqual(item.settlement_status, Item.SETTLEMENT_DROPPED)
+            self.assertEqual(item.settlement_reason, "不再申请")
+
+    def test_self_service_creator_can_bulk_reset_returned_items(self):
+        member = User.objects.create_user("creator22", password="pw", first_name="建批人")
+        self.group.user_set.add(member)
+        GroupSettings.objects.create(group=self.group, self_service=True)
+        self.batch.created_by = member
+        self.batch.save(update_fields=["created_by"])
+        for item in (self.first, self.second):
+            item.settlement_status = Item.SETTLEMENT_RETURNED
+            item.settlement_reason = "财务退回"
+            item.save(update_fields=["settlement_status", "settlement_reason"])
+        self.client.force_login(member)
+        paid = self._bulk(
+            {
+                "ids": [self.first.pk],
+                "status": Item.SETTLEMENT_PAID,
+                "paid_on": "2026-12-01",
+            }
+        )
+        self.assertEqual(paid.status_code, 403)
+        response = self._bulk(
+            {"ids": [self.first.pk, self.second.pk], "status": Item.SETTLEMENT_UNSETTLED}
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json(), {"ok": True, "updated": 2, "archived": False})
+        for item in (self.first, self.second):
+            item.refresh_from_db()
+            self.assertEqual(item.settlement_status, Item.SETTLEMENT_UNSETTLED)
+            self.assertEqual(item.settlement_reason, "")
+
+    def test_bulk_paid_updates_selected_items_logs_and_archives_once(self):
+        self.client.force_login(self.staff)
+        response = self._bulk(
+            {
+                "ids": [self.first.pk, self.second.pk],
+                "status": Item.SETTLEMENT_PAID,
+                "paid_on": "2026-12-01",
+            }
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json(), {"ok": True, "updated": 2, "archived": True})
+        for item in (self.first, self.second):
+            item.refresh_from_db()
+            self.assertEqual(item.settlement_status, Item.SETTLEMENT_PAID)
+            self.assertEqual(item.paid_on.isoformat(), "2026-12-01")
+            log = AuditLog.objects.filter(item=item, action="update").first()
+            self.assertEqual(log.snapshot["settlement_status"], ["unsettled", "paid"])
+            self.assertEqual(log.snapshot["paid_on"], ["", "2026-12-01"])
+        self.batch.refresh_from_db()
+        self.assertIsNotNone(self.batch.archived_at)
+        self.assertEqual(self.batch.logs.filter(action="archive").count(), 1)
+
+
 @override_settings(DEEPSEEK_API_KEY="test-key")
 class ImportBatchCommandTests(SubmissionTestCase):
     def setUp(self):
@@ -17935,8 +18443,10 @@ class SplitGroupTests(SubmissionTestCase):
         self._submit_batch()
         self._login(self.staff)
         response, rows = self._board_rows()
-        self.assertNotIn("row-select", rows[str(self.primary.pk)])
-        self.assertNotIn("row-select", rows[str(self.sibling.pk)])
+        self.assertIn('data-settleable="1"', rows[str(self.primary.pk)])
+        self.assertIn('data-settleable="1"', rows[str(self.sibling.pk)])
+        self.assertNotIn("row-del", rows[str(self.primary.pk)])
+        self.assertNotIn("row-del", rows[str(self.sibling.pk)])
         response = self.client.post(
             f"/items/{self.primary.pk}/delete/", headers={"x-requested-with": "fetch"}
         )
