@@ -25,6 +25,7 @@ urlpatterns = [
     path("items/bulk-delete/", views.item_bulk_delete, name="item_bulk_delete"),
     path("items/bulk-category/", views.item_bulk_category, name="item_bulk_category"),
     path("items/bulk-review/", views.item_bulk_review, name="item_bulk_review"),
+    path("items/bulk-settlement/", views.item_bulk_settlement, name="item_bulk_settlement"),
     path("items/<int:pk>/split/", views.item_split, name="item_split"),
     path("items/attachments/<int:pk>/file/", views.file_serve, name="file_serve"),
     path("items/attachments/<int:pk>/edit/", views.attachment_update, name="attachment_update"),

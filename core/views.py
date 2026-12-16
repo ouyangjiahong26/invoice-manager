@@ -56,6 +56,8 @@ from .access import (
     can_manage_settlement,
     can_review_batch,
     can_review_item,
+    can_settle_item,
+    can_update_settlement,
     is_proxy_uploader,
     can_view_item,
     group_is_self_service,
@@ -576,6 +578,7 @@ def _board_rows_and_summary(  # noqa: C901
             and (not item.split_group or split_deletable.get(item.split_group, False))
         )
         reviewable = can_review and item.status == Item.STATUS_PENDING
+        settleable = can_update_settlement(user, item)
         rows.append(
             {
                 "seq": row_seq,
@@ -585,7 +588,8 @@ def _board_rows_and_summary(  # noqa: C901
                 "can_delete": can_delete,
                 "can_review": can_review,
                 "reviewable": reviewable,
-                "selectable": can_delete or reviewable,
+                "settleable": settleable,
+                "selectable": can_delete or reviewable or settleable,
                 "can_settle": can_manage_settlement(user, item),
                 "counts": counts,
                 "missing_payment_side": not (
@@ -824,6 +828,7 @@ def board(request):  # noqa: C901
             "rows": rows,
             "selectable_count": sum(1 for row in rows if row["selectable"]),
             "reviewable_count": sum(1 for row in rows if row["reviewable"]),
+            "settleable_count": sum(1 for row in rows if row["settleable"]),
             "summary": summary,
             "seq_by_pk": seq_by_pk,
             "status": status,
@@ -2076,17 +2081,6 @@ def batch_unarchive(request, pk):
     return redirect(f"{reverse('board')}?batch={batch.pk}")
 
 
-def _settlement_allowed(user, item, status):
-    """条目结算权限：到账与财务退回仅管理员；不再上报按条目权限。"""
-    if status == Item.SETTLEMENT_DROPPED:
-        return can_drop_item(user, item)
-    if status == Item.SETTLEMENT_UNSETTLED:
-        return user.is_staff or (
-            item.settlement_status == Item.SETTLEMENT_RETURNED and can_review_item(user, item)
-        )
-    return user.is_staff
-
-
 @login_required
 @require_POST
 def item_settlement(request, pk):
@@ -2097,7 +2091,7 @@ def item_settlement(request, pk):
     status = request.POST.get("status", "")
     apply_group = request.POST.get("apply_group") == "1"
     targets = splitting.group_items(item) if apply_group else [item]
-    if not all(_settlement_allowed(request.user, target, status) for target in targets):
+    if not all(can_settle_item(request.user, target, status) for target in targets):
         raise PermissionDenied("无权更新该条目的结算")
     paid_on = None
     if status == Item.SETTLEMENT_PAID:
@@ -2132,6 +2126,62 @@ def item_settlement(request, pk):
             "archived": item.batch.is_archived if item.batch_id else False,
         }
     )
+
+
+@login_required
+@require_POST
+def item_bulk_settlement(request):  # noqa: C901
+    """批量更新结算：整批校验后统一写入，拆分组按整组展开，最后只归档一次。"""
+    try:
+        payload = _json_payload(request)
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+    ids = payload.get("ids")
+    if not isinstance(ids, list) or not ids:
+        return JsonResponse({"error": "请选择要更新结算的条目"}, status=400)
+    if not all(isinstance(pk, int) and not isinstance(pk, bool) for pk in ids):
+        return JsonResponse({"error": "条目编号格式不正确"}, status=400)
+    ids = list(dict.fromkeys(ids))
+    items = Item.objects.select_related("batch").in_bulk(ids)
+    missing = [pk for pk in ids if pk not in items]
+    if missing:
+        return JsonResponse(
+            {"error": f"有 {len(missing)} 条条目不存在或已被删除，请刷新后重试"},
+            status=400,
+        )
+    targets = _split_group_targets(list(items.values()))
+    if len({target.batch_id for target in targets}) != 1:
+        return JsonResponse({"error": "批量结算只能处理同一批次的条目"}, status=400)
+    status = payload.get("status")
+    if not isinstance(status, str):
+        status = ""
+    if not all(can_settle_item(request.user, target, status) for target in targets):
+        return JsonResponse({"error": "无权更新该条目的结算"}, status=403)
+    paid_on = None
+    if status == Item.SETTLEMENT_PAID:
+        try:
+            paid_on = settlement.parse_paid_on(payload.get("paid_on"))
+        except settlement.BatchStateError as exc:
+            return JsonResponse({"error": str(exc)}, status=400)
+
+    def authorize(item):
+        if not can_settle_item(request.user, item, status):
+            raise PermissionDenied("无权更新该条目的结算")
+
+    try:
+        updated, archived = settlement.set_settlement_bulk(
+            targets,
+            status,
+            paid_on=paid_on,
+            reason=payload.get("reason", ""),
+            actor=request.user,
+            authorize=authorize,
+        )
+    except PermissionDenied as exc:
+        return JsonResponse({"error": str(exc)}, status=403)
+    except settlement.BatchStateError as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+    return JsonResponse({"ok": True, "updated": updated, "archived": archived})
 
 
 @login_required

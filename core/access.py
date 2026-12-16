@@ -153,6 +153,27 @@ def can_manage_settlement(user, item):
     return user.is_staff and item.status == Item.STATUS_APPROVED
 
 
+def can_settle_item(user, item, status):
+    """单条与批量结算共用的权限判定，状态边界与单条入口保持一致。
+
+    确认到账与财务退回仅管理员，不再上报按条目权限，改回未到账按重新上报权限。
+    """
+    if status == Item.SETTLEMENT_DROPPED:
+        return user.is_staff or can_drop_item(user, item)
+    if status == Item.SETTLEMENT_UNSETTLED:
+        return user.is_staff or (
+            item.settlement_status == Item.SETTLEMENT_RETURNED and can_review_item(user, item)
+        )
+    return user.is_staff
+
+
+def can_update_settlement(user, item):
+    """条目已通过且批次已上报未归档时，当前用户是否有任一结算动作权限。"""
+    if item.status != Item.STATUS_APPROVED or not item.batch.is_submitted or item.batch.is_archived:
+        return False
+    return any(can_settle_item(user, item, status) for status, _ in Item.SETTLEMENT_CHOICES)
+
+
 def can_drop_item(user, item):
     """不再上报：管理员可标记任意已通过条目；上传者或本人上传的付款人
     仅限自己的财务退回条目。"""

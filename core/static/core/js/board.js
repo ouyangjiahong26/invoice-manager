@@ -430,9 +430,11 @@
   var bulkCategoryApply = document.getElementById("bulk-category-apply");
   var bulkApprove = document.getElementById("bulk-approve");
   var bulkComment = document.getElementById("bulk-review-comment");
+  var bulkSettlement = document.getElementById("bulk-settlement");
   var bulkClear = document.getElementById("bulk-clear");
   var BATCH_NAME = BOARD.batchName;
   var BULK_REVIEW_RESULT = "bulk-review-result";
+  var BULK_SETTLEMENT_RESULT = "bulk-settlement-result";
 
   // 批量审核结果在跳转刷新后展示：通过行已由服务端重算，跳过原因不随刷新丢失
   try {
@@ -440,6 +442,11 @@
     if (savedReview) {
       sessionStorage.removeItem(BULK_REVIEW_RESULT);
       toast(JSON.parse(savedReview));
+    }
+    var savedSettlement = sessionStorage.getItem(BULK_SETTLEMENT_RESULT);
+    if (savedSettlement) {
+      sessionStorage.removeItem(BULK_SETTLEMENT_RESULT);
+      toast(savedSettlement);
     }
   } catch (e) {}
 
@@ -463,9 +470,10 @@
     var checks = rowChecks();
     var chosen = checks.filter(function (cb) { return cb.checked; });
     var reviewable = chosen.some(function (cb) { return rowFlag(cb, "reviewable"); });
-    // 勾选列同时覆盖可删除与可审核的行，各动作按自己的权限收口，避免整批被服务端拒绝
+    // 勾选列同时覆盖可删除、可审核与可结算的行，各动作按自己的权限收口，避免整批被服务端拒绝
     var deletable = chosenAll(chosen, "deletable");
     var editable = chosenAll(chosen, "editable");
+    var settleable = chosenAll(chosen, "settleable");
     if (bulkCount) bulkCount.textContent = "已选 " + chosen.length + " 条";
     if (bulkBar) bulkBar.hidden = chosen.length === 0;
     if (bulkDelete) {
@@ -477,6 +485,10 @@
       bulkCategoryApply.title = chosen.length && !editable ? "选中的条目中有不可修改的行" : "";
     }
     if (bulkApprove) bulkApprove.disabled = !reviewable;
+    if (bulkSettlement) {
+      bulkSettlement.disabled = !settleable;
+      bulkSettlement.title = chosen.length && !settleable ? "选中的条目中有不可更新结算的行" : "";
+    }
     if (selectAll) {
       selectAll.checked = checks.length > 0 && chosen.length === checks.length;
       selectAll.indeterminate = chosen.length > 0 && chosen.length < checks.length;
@@ -1015,6 +1027,7 @@
 
   /* ---------- 结算弹窗（管理员，确认到账/财务退回/不再上报） ---------- */
   var SETTLEMENT = document.getElementById("settlement-modal");
+  var SETTLEMENT_TITLE = document.getElementById("settlement-title");
   var SETTLEMENT_STATUS = document.getElementById("settlement-status");
   var SETTLEMENT_DATE_ROW = document.getElementById("settlement-date-row");
   var SETTLEMENT_DATE = document.getElementById("settlement-paid-on");
@@ -1027,6 +1040,7 @@
   var SETTLEMENT_APPLY_GROUP = document.getElementById("settlement-apply-group");
   var SETTLEMENT_GROUP_COUNT = document.getElementById("settlement-group-count");
   var settlementRow = null;
+  var settlementBulkIds = null;
   var settlementOpener = null;
 
   function syncSettlementFields() {
@@ -1038,7 +1052,10 @@
   }
   function openSettlementModal(tr, value, opener) {
     settlementRow = tr;
+    settlementBulkIds = null;
     settlementOpener = opener || document.activeElement;
+    SETTLEMENT_TITLE.textContent = "更新结算";
+    SETTLEMENT_CONFIRM.textContent = "保存";
     SETTLEMENT_STATUS.value = value;
     SETTLEMENT_DATE.value = "";
     SETTLEMENT_REASON.value = "";
@@ -1064,11 +1081,50 @@
     initial.focus();
     if (!SETTLEMENT.contains(document.activeElement)) SETTLEMENT_STATUS.focus();
   }
+  function bulkSettlementTargetCount(checks) {
+    var seenGroups = {};
+    var count = 0;
+    checks.forEach(function (cb) {
+      var tr = cb.closest("tr");
+      var group = tr && tr.dataset.splitGroup;
+      if (group) {
+        if (seenGroups[group]) return;
+        seenGroups[group] = true;
+        count += 1 + parseInt(tr.dataset.splitCount || "0", 10);
+      } else {
+        count += 1;
+      }
+    });
+    return count;
+  }
+  function openBulkSettlementModal(checks, opener) {
+    settlementRow = null;
+    settlementBulkIds = checks.map(function (cb) { return parseInt(cb.value, 10); });
+    settlementOpener = opener || document.activeElement;
+    var selected = checks.length;
+    var targets = bulkSettlementTargetCount(checks);
+    SETTLEMENT_TITLE.textContent = "批量更新结算";
+    SETTLEMENT_CONTEXT.textContent = "已选 " + selected + " 条，将更新 " + targets + " 条"
+      + (targets > selected ? "（含拆分组同组条目）" : "");
+    SETTLEMENT_CONFIRM.textContent = "更新 " + targets + " 条";
+    SETTLEMENT_GROUP_ROW.hidden = true;
+    SETTLEMENT_APPLY_GROUP.checked = false;
+    SETTLEMENT_STATUS.value = "";
+    SETTLEMENT_DATE.value = "";
+    SETTLEMENT_REASON.value = "";
+    SETTLEMENT_ERROR.hidden = true;
+    SETTLEMENT_CONFIRM.disabled = false;
+    syncSettlementFields();
+    SETTLEMENT.hidden = false;
+    setBackdropInert(true, [SETTLEMENT]);
+    SETTLEMENT_STATUS.focus();
+  }
   function closeSettlementModal() {
     if (SETTLEMENT.hidden) return;
     var fallback = settlementRow;
     SETTLEMENT.hidden = true;
     settlementRow = null;
+    settlementBulkIds = null;
     setBackdropInert(false);
     var opener = settlementOpener;
     settlementOpener = null;
@@ -1079,10 +1135,52 @@
     document.getElementById("settlement-cancel").addEventListener("click", closeSettlementModal);
     SETTLEMENT.addEventListener("click", function (e) { if (e.target === SETTLEMENT) closeSettlementModal(); });
     SETTLEMENT.addEventListener("keydown", function (e) { trapTab(e, SETTLEMENT); });
+    if (bulkSettlement) bulkSettlement.addEventListener("click", function () {
+      var checks = selectedChecks();
+      if (!checks.length) return;
+      openBulkSettlementModal(checks, bulkSettlement);
+    });
     document.getElementById("settlement-form").addEventListener("submit", function (e) {
       e.preventDefault();
-      if (!settlementRow) return;
+      if (!settlementRow && !settlementBulkIds) return;
       var status = SETTLEMENT_STATUS.value;
+      if (!status) {
+        SETTLEMENT_ERROR.textContent = "请选择结算状态";
+        SETTLEMENT_ERROR.hidden = false;
+        SETTLEMENT_STATUS.focus();
+        return;
+      }
+      if (settlementBulkIds) {
+        var payload = {ids: settlementBulkIds, status: status};
+        if (status === "paid") payload.paid_on = SETTLEMENT_DATE.value;
+        if (status === "returned" || status === "dropped") payload.reason = SETTLEMENT_REASON.value.trim();
+        SETTLEMENT_CONFIRM.disabled = true;
+        postJSON(BOARD.urls.itemBulkSettlement, payload)
+          .then(function (resp) {
+            return resp.json().then(function (body) {
+              return {ok: resp.ok && body.ok, data: body};
+            });
+          })
+          .then(function (result) {
+            if (!result.ok) {
+              SETTLEMENT_ERROR.textContent = result.data.error || "保存失败";
+              SETTLEMENT_ERROR.hidden = false;
+              SETTLEMENT_CONFIRM.disabled = false;
+              return;
+            }
+            var message = "已更新 " + result.data.updated + " 条";
+            if (result.data.archived) message += "，批次已自动归档";
+            try { sessionStorage.setItem(BULK_SETTLEMENT_RESULT, message); } catch (err) {}
+            closeSettlementModal();
+            location.reload();
+          })
+          .catch(function () {
+            SETTLEMENT_ERROR.textContent = "网络错误";
+            SETTLEMENT_ERROR.hidden = false;
+            SETTLEMENT_CONFIRM.disabled = false;
+          });
+        return;
+      }
       var data = new FormData();
       data.append("status", status);
       if (status === "paid") data.append("paid_on", SETTLEMENT_DATE.value);

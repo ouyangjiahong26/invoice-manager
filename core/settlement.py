@@ -211,23 +211,33 @@ def _check_settlement_item(item, status):
         raise BatchStateError("批次已归档，请先解除归档")
 
 
+def _will_reenter_export(item, status):
+    """财务退回或不再上报的条目是否将转回可导出状态。"""
+    return item.settlement_status in (
+        Item.SETTLEMENT_RETURNED,
+        Item.SETTLEMENT_DROPPED,
+    ) and status in (Item.SETTLEMENT_UNSETTLED, Item.SETTLEMENT_PAID)
+
+
+def _reentry_duplicate_error(item, hits, actor):
+    displays = duplicate_hit_displays(hits, actor)
+    return (
+        f"条目 #{item.pk}（{item.payer_name}）单号与系统内其他条目重复，"
+        f"无法恢复导出：{'；'.join(displays)}"
+    )
+
+
 def _check_settlement_reentry(item, status, actor):
     """财务退回或不再上报的条目转回可导出状态前复查单号判重（#168）。
 
     退回条目不参与判重候选，转回未到账或已到账后重新进入导出集合；此时若
     系统内已有其他条目占用相同单号，同一张发票会两次进入正式导出，直接拒绝。
     """
-    if item.settlement_status not in (Item.SETTLEMENT_RETURNED, Item.SETTLEMENT_DROPPED):
-        return
-    if status not in (Item.SETTLEMENT_UNSETTLED, Item.SETTLEMENT_PAID):
+    if not _will_reenter_export(item, status):
         return
     hits = duplicate_number_hits(item)
     if hits:
-        displays = duplicate_hit_displays(hits, actor)
-        raise BatchStateError(
-            f"条目 #{item.pk}（{item.payer_name}）单号与系统内其他条目重复，"
-            f"无法恢复导出：{'；'.join(displays)}"
-        )
+        raise BatchStateError(_reentry_duplicate_error(item, hits, actor))
 
 
 def _write_settlement(item, status, paid_on, reason):
@@ -258,6 +268,72 @@ def set_settlement(item, status, *, paid_on=None, reason="", actor=None):
         _check_settlement_reentry(item, status, actor)
         _write_settlement(item, status, paid_on, reason)
         archive_if_settled(batch, actor)
+
+
+def _settlement_batch_targets(items):
+    """归一化批量结算目标，返回同一批次 id 与去重后的主键列表。"""
+    unique = {item.pk: item for item in items}
+    if not unique:
+        raise BatchStateError("请选择要更新结算的条目")
+    batch_ids = {item.batch_id for item in unique.values()}
+    if len(batch_ids) != 1:
+        raise BatchStateError("批量结算只能处理同一批次的条目")
+    return next(iter(batch_ids)), list(unique)
+
+
+def _lock_settlement_batch(batch_id, pks):
+    """按批次在前、条目按主键顺序加锁，返回批次与锁内重读的条目。"""
+    batch = Batch.objects.select_for_update().get(pk=batch_id)
+    locked = list(Item.objects.select_for_update().filter(pk__in=pks).order_by("pk"))
+    if len(locked) != len(pks):
+        raise BatchStateError("有条目已被删除，请刷新后重试")
+    for item in locked:
+        item.batch = batch
+    return batch, locked
+
+
+def _check_bulk_settlement_targets(locked, status, actor, authorize):
+    """逐条复查权限、状态与恢复导出的单号判重，返回本次转回可导出的条目。"""
+    reentered = []
+    for item in locked:
+        if authorize is not None:
+            authorize(item)
+        _check_settlement_item(item, status)
+        _check_settlement_reentry(item, status, actor)
+        if _will_reenter_export(item, status):
+            reentered.append(item)
+    return reentered
+
+
+def _recheck_reentered_duplicates(reentered, actor):
+    """写入后复查转回导出条目的判重，覆盖同时恢复的条目彼此重复的情况。"""
+    if not reentered:
+        return
+    hits_by_pk = duplicate_number_hits_for(reentered)
+    for item in reentered:
+        hits = hits_by_pk.get(item.pk, [])
+        if hits:
+            raise BatchStateError(_reentry_duplicate_error(item, hits, actor))
+
+
+def set_settlement_bulk(items, status, *, paid_on=None, reason="", actor=None, authorize=None):
+    """批量更新同一批次内的条目结算，全部校验通过后写入并只检查一次自动归档。
+
+    items 由调用方按拆分组展开。authorize 在批次与条目行锁内逐条调用，用于复查权限，
+    不满足时由调用方抛异常回滚整个事务。
+    """
+    reason = _check_settlement_input(status, paid_on, reason)
+    batch_id, pks = _settlement_batch_targets(items)
+    with transaction.atomic():
+        batch, locked = _lock_settlement_batch(batch_id, pks)
+        reentered = _check_bulk_settlement_targets(locked, status, actor, authorize)
+        for item in locked:
+            _write_settlement(item, status, paid_on, reason)
+        # 退回条目不参与写入前的判重候选。写入后在同一事务内再查一次，
+        # 让同时恢复的条目彼此判重，也复查写入期间的并发重复。
+        _recheck_reentered_duplicates(reentered, actor)
+        archived = archive_if_settled(batch, actor)
+    return len(locked), archived
 
 
 def set_settlement_group(items, status, *, paid_on=None, reason="", actor=None):
