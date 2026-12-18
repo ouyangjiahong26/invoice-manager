@@ -12849,6 +12849,17 @@ class BatchPageFlowTests(SubmissionTestCase):
         self.assertEqual(data["invoice_amount"], 12.5)
         prefill.assert_called_once()
 
+    def test_batch_page_file_cards_offer_bulk_selection_and_delete(self):
+        """文件卡片区带勾选、全选、批量删除工具条（issue #28）。
+        页面脚本没有测试设施，多选、全选与删除后的状态同步依赖浏览器冒烟。"""
+        self.client.force_login(self.student)
+        with mock.patch("core.vision.configured", return_value=True):
+            response = self.client.get("/items/batch/")
+        self.assertContains(response, 'id="file-select-all"')
+        self.assertContains(response, 'id="file-bulk-count"')
+        self.assertContains(response, 'id="file-bulk-delete"')
+        self.assertContains(response, 'data-role="pick"')
+
     def test_batch_page_card_template_has_redetect_button(self):
         """卡片模板带“重新识别”按钮（issue #109）。页面脚本没有测试设施，
         三条重读分支与覆盖语义的行为验证依赖浏览器冒烟。"""
@@ -13268,6 +13279,34 @@ class BatchDeleteTests(SubmissionTestCase):
         self.assertEqual([f["id"] for f in remaining], file_ids)
         response = self._delete({"session_id": "0" * 32, "file_id": file_ids[0]})
         self.assertEqual(response.status_code, 400)
+
+    def test_repeated_delete_fails_without_touching_remaining_files(self):
+        session_id, file_ids = self._stage([_png_upload("发票 1.png"), _png_upload("payment.png")])
+        self.assertEqual(
+            self._delete({"session_id": session_id, "file_id": file_ids[0]}).status_code, 200
+        )
+        response = self._delete({"session_id": session_id, "file_id": file_ids[0]})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("文件不存在", response.json()["error"])
+        session = staging.session_dir(session_id, self.student.id)
+        self.assertEqual([f["id"] for f in staging.session_files(session)], [file_ids[1]])
+        self.assertEqual(set(staging.file_hashes(session)), {file_ids[1]})
+
+    def test_delete_all_staged_files_empties_session_and_restore_payload(self):
+        session_id, file_ids = self._stage([_png_upload("发票 1.png"), _png_upload("payment.png")])
+        for file_id in file_ids:
+            response = self._delete({"session_id": session_id, "file_id": file_id})
+            self.assertEqual(response.status_code, 200)
+        session = staging.session_dir(session_id, self.student.id)
+        self.assertEqual(staging.session_files(session), [])
+        self.assertEqual(staging.file_hashes(session), {})
+        with mock.patch("core.vision.configured", return_value=True):
+            response = self.client.get("/items/batch/")
+        match = re.search(
+            r'<script id="restore-data" type="application/json">(.*?)</script>',
+            response.content.decode(),
+        )
+        self.assertEqual(json.loads(match.group(1))["files"], [])
 
     def test_restore_payload_omits_deleted_file(self):
         session_id, file_ids = self._stage([_png_upload("发票 1.png"), _png_upload("payment.png")])

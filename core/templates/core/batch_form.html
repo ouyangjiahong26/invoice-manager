@@ -106,6 +106,12 @@
   .file-cards-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 14px 0 10px; }
   .file-cards-head .ai-summary { flex: 1 1 auto; margin: 0; }
   .attach-grid[hidden] { display: none; }
+  .file-bulk { margin: -2px 0 10px; }
+  .attach-pick {
+    display: inline-flex; align-items: center; gap: 6px; margin: 0 0 6px;
+    font-size: 12px; color: var(--muted-foreground);
+  }
+  .attach-pick input { margin: 0; }
 
   /* 底部吸附提交栏：可提交条数、待处理项、核对状态与提交按钮始终可见 */
   .batch-bar {
@@ -288,6 +294,11 @@
         <div class="ai-summary" id="batch-summary">尚未上传文件</div>
         <button type="button" class="small secondary" id="file-cards-toggle" aria-expanded="true" aria-controls="file-cards" hidden>收起文件卡片</button>
       </div>
+      <div class="bulk-bar file-bulk" id="file-bulk" hidden>
+        <label class="bulk-pick"><input type="checkbox" id="file-select-all"> 全选</label>
+        <span class="bulk-count" id="file-bulk-count">已选 0 个文件</span>
+        <button type="button" class="small secondary" id="file-bulk-delete">批量删除</button>
+      </div>
       <div class="attach-grid compact" id="file-cards"></div>
       <div class="errorlist" id="batch-error" hidden></div>
       <div class="batch-actions" id="pair-entry" hidden>
@@ -403,6 +414,7 @@
   <div class="attach-card">
     <div class="attach-preview"></div>
     <div class="attach-body">
+      <label class="attach-pick"><input type="checkbox" data-role="pick"> 选中</label>
       <div class="attach-name"></div>
       <div class="attach-status"></div>
       <label class="attach-field">类型
@@ -743,6 +755,7 @@
   }
 
   var cards = [];          // 当前卡片元素，记录 id 用只增不减的 _index，不能用数组下标
+  var cardSelection = new Set();  // 文件卡片区勾选的卡片，删除后清掉失效引用
   var sessionId = null;    // 配对会话 id（服务端暂存文件的引用凭据）
   var detecting = 0;       // 识别中的卡片数
   var queueActive = false; // 整批识别队列进行中（卡片间隙 detecting 会瞬时归零）
@@ -1141,6 +1154,13 @@
     var preview = card.querySelector(".attach-preview");
     fillPreview(preview, card._url, fileLike.name);
     renderKindFields(card, "unknown");
+    var pick = card.querySelector('[data-role="pick"]');
+    pick.setAttribute("aria-label", "选中 " + fileLike.name);
+    pick.addEventListener("change", function () {
+      if (this.checked) cardSelection.add(card);
+      else cardSelection.delete(card);
+      renderFileBulk();
+    });
     card.querySelector('[data-role="kind"]').addEventListener("change", function () {
       switchKind(card, this.value);
     });
@@ -1411,6 +1431,7 @@
     }).then(function (confirmed) {
       if (!confirmed) return;
       deletingFiles = true;
+      renderFileBulk();
       var failures = [];
       return list.reduce(function (chain, card) {
         return chain.then(function () {
@@ -1424,8 +1445,13 @@
         });
       }, Promise.resolve()).then(function () {
         deletingFiles = false;
-        refreshSummary();
-        if (paired) renderGroups();
+        if (!cards.length) {
+          rollbackTo("upload");
+        } else {
+          refreshSummary();
+          if (paired) renderGroups();
+        }
+        renderFileBulk();
         if (inspectOpen) refreshInspectView(true);
         scheduleSaveState();
         if (failures.length) {
@@ -1458,6 +1484,7 @@
         evidence: group.evidence || []
       };
     }).filter(function (group) { return group.members.length > 1; });
+    cardSelection.delete(card);
     reviewed.delete(card._fileId);
     if (card._url && card._url.indexOf("blob:") === 0) URL.revokeObjectURL(card._url);
     card.remove();
@@ -1504,6 +1531,33 @@
     if (paired) renderReport();
     updateBatchSteps();
     renderFileCards();
+    renderFileBulk();
+  }
+
+  // 文件卡片区的勾选与批量删除：全选按当前会话的全部卡片，工具条在卡片收起时仍可用。
+  function renderFileBulk() {
+    var bar = document.getElementById("file-bulk");
+    if (!bar) return;
+    pruneSelection(cardSelection, function (card) { return cards.indexOf(card) >= 0; });
+    bar.hidden = !cards.length;
+    var count = cardSelection.size;
+    document.getElementById("file-bulk-count").textContent = "已选 " + count + " 个文件";
+    var selectAll = document.getElementById("file-select-all");
+    selectAll.checked = !!cards.length && count === cards.length;
+    selectAll.indeterminate = count > 0 && count < cards.length;
+    selectAll.disabled = !cards.length || deletingFiles;
+    document.getElementById("file-bulk-delete").disabled = !count || deletingFiles;
+    cards.forEach(function (card) {
+      var pick = card.querySelector('[data-role="pick"]');
+      if (pick) pick.disabled = deletingFiles;
+    });
+  }
+
+  function syncFilePicks() {
+    cards.forEach(function (card) {
+      var pick = card.querySelector('[data-role="pick"]');
+      if (pick) pick.checked = cardSelection.has(card);
+    });
   }
 
   // 配对完成后文件卡片区收起为一行汇总，用户展开后保持展开。
@@ -1523,6 +1577,23 @@
   document.getElementById("file-cards-toggle").addEventListener("click", function () {
     fileCardsOpen = !fileCardsOpen;
     renderFileCards();
+  });
+
+  document.getElementById("file-select-all").addEventListener("change", function () {
+    if (this.checked) cards.forEach(function (card) { cardSelection.add(card); });
+    else cardSelection.clear();
+    syncFilePicks();
+    renderFileBulk();
+  });
+
+  document.getElementById("file-bulk-delete").addEventListener("click", function () {
+    var list = selectionList(cardSelection).filter(function (card) {
+      return cards.indexOf(card) >= 0;
+    });
+    if (!list.length) return;
+    deleteCards(list, {
+      message: "确定删除这 " + list.length + " 个文件？删除后文件从本次配对会话移除，无法恢复。"
+    });
   });
 
   // 窄屏提交栏高度随换行变化，AI 助手入口按实测高度避让
